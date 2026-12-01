@@ -6,6 +6,7 @@
 !/chassis_console.py
 !/chassis_probe.py
 !/chassis_ui.py
+!/check_docs.py
 !/docs/
 /docs/*
 !/docs/开发进度.html
