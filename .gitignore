@@ -6,3 +6,7 @@
 !/chassis_console.py
 !/chassis_probe.py
 !/chassis_ui.py
+!/docs/
+/docs/*
+!/docs/开发进度.html
+!/docs/导航车系统架构与功能树.html
