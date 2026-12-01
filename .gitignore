@@ -1,0 +1,8 @@
+# This working directory also contains local field data and vendor material.
+/*
+!/.gitignore
+!/README.md
+!/requirements.txt
+!/chassis_console.py
+!/chassis_probe.py
+!/chassis_ui.py
