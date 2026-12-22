@@ -21,6 +21,7 @@
 | 日期 | 版本 | 环境 | 结果与证据 | 下一步 |
 |---|---|---|---|---|
 | 2026-12-22 | 设计基线 | Python 原型审阅 | 已整理职责与接口，未验收新服务 | V0.1 状态查询往返 |
+| 2026-12-22 | 0.2.0（84bd41e） | RK3588 Ubuntu 22.04.5 aarch64，Qt 5.15.3，GCC 11.4，CMake 3.22.1 | `cmake -S server -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build build -j2` 编译链接成功、无警告；服务监听 127.0.0.1:9527；`python3 pc/check_server.py` PASS（成帧、回显、校验、互斥、续期过期、定时完成、清理）；`VEHICLE_TEST_HOST=127.0.0.1 python3 pc/test_console.py -v` 2/2 OK；vcan 模块不可用，未注入 can0 | 补齐 V0.1 配置/日志与异常帧回归 |
 
 ## 后续方向
 
