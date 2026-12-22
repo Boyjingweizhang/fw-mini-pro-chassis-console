@@ -1,0 +1,73 @@
+# PC 与车端接口草案
+
+[架构](ARCHITECTURE.md) · [开发计划](DEVELOPMENT.md) ｜ 2026-12-22
+
+已确定 TCP 长连接、JSON 控制与常规状态、独立的大流量二进制通道。下面的帧值、字段、频率均为联调草案。Python 原型使用逐行 JSON，不能直接接入新帧格式。
+
+## V0.1 联调起点
+
+固定 16 字节帧头，多字节无符号整数采用网络字节序。Python 可用 struct 格式 !HBBBBHII。Length 只计消息体 UTF-8 字节数。
+
+| 偏移 | 字节数 | 字段 | 草案 |
+|---|---:|---|---|
+| 0 | 2 | Magic | 0x5643 |
+| 2 | 1 | Version | 1 |
+| 3 | 1 | Type | 1 请求、2 应答、3 状态、4 事件、5 心跳、6 数据流、7 错误 |
+| 4 | 1 | Encoding | 1 JSON，2/3 预留 CBOR/Protobuf，4 原始二进制 |
+| 5 | 1 | Flags | 0 |
+| 6 | 2 | Reserved | 0 |
+| 8 | 4 | Sequence | 请求序号，应答回显，推送独立计数 |
+| 12 | 4 | Length | 控制通道建议上限 1 MiB |
+
+先验帧头与长度再分配。分段到达继续等待，一次收到多帧逐帧消费。非法头、超长、截断不执行。协议不兼容给出诊断并关闭连接。首个只读请求及模拟应答如下。
+
+```json
+{"cmd":"system.get_status","params":{}}
+```
+
+```json
+{"ok":true,"data":{"mode":"monitor","owner":null,"devices":[],"action_id":null}}
+```
+
+## V0.2 发现与订阅
+
+建立会话后查询快照及 system.list_commands、system.list_topics、system.list_parameters。重连刷新描述和订阅，不恢复动作。下面是模拟设备的描述样例。
+
+```json
+{"name":"demo.set_value","group":"模拟设备","title":"设置测试值","modes":["once"],"available":true,"reason":null,"requires_control":false,"params":[{"name":"value","type":"double","unit":"m","min":0,"max":2,"default":1}]}
+```
+
+数值映射 SpinBox，枚举映射 ComboBox，布尔映射 CheckBox。未知必填类型禁用执行并提示升级。参数注册还应声明只读、运行中可写、仅停稳可写及持久化策略。主题声明字段、单位、最大频率，订阅应答返回实际获准频率。
+
+```json
+{"cmd":"subscribe","params":{"topics":[{"name":"chassis.state","hz":10},{"name":"imu.raw","hz":50}]}}
+```
+
+状态含 topic、设备来源、采集时间及时间基准、age_ms、valid、data。可取消订阅。常规显示合并为最新快照，原始流按需开启，积压时限流并报告丢帧。动作结果独立保留供重查。
+
+## 动作生命周期
+
+多客户端可观察，运动仅允许一个获得授权的控制会话。运动开放前确定身份认证、控制权申请、过期和撤销机制。下表按操作定义，具体枚举待联调。
+
+| 操作 | 处理规则 |
+|---|---|
+| START | 携带唯一 request_id、功能名、模式和参数。检查后返回 accepted 和 action_id。同请求重发返回原结果，参数不同则拒绝 |
+| UPDATE | 指定会话、动作号及递增修订号。仅应用允许在线更新的字段，拒绝旧版本及过期目标 |
+| KEEPALIVE | 只续期指定活动动作。普通网络心跳不续期，超时后的迟到包不能重启运动 |
+| STOP | 高优先级撤销目标和后续步骤，进入停车过程，确认实速和轮速后再报停稳 |
+| RELEASE | 停稳后释放控制，已被实体遥控接管时直接让权 |
+| GET_STATUS | 返回控制源、执行号、步骤、目标、反馈、是否停稳及原因 |
+
+示例按行列出独立消息体，省略帧头。模拟动作不接真实 CAN。
+
+```json
+{"cmd":"START","params":{"request_id":"r1","name":"demo.hold","mode":"continuous","value":1}}
+{"ok":true,"accepted":true,"action_id":"a1"}
+{"cmd":"KEEPALIVE","params":{"action_id":"a1"}}
+{"cmd":"UPDATE","params":{"action_id":"a1","revision":1,"value":2}}
+{"cmd":"STOP","params":{"action_id":"a1"}}
+{"event":"motion.stopped","action_id":"a1","confirmed":true}
+{"cmd":"RELEASE","params":{"action_id":"a1"}}
+```
+
+区分已受理、执行中、停车中、已停、完成、取消、故障和反馈未知。错误回显请求序号，提供稳定错误码及可读原因，如 BUSY、NO_CONTROL、STALE_FEEDBACK、INVALID_PARAM。建议台架先测 100 ms 动作续期、300 ms 超时，验证积压、抖动、断链与制动距离后再定实车参数。超时依据车端单调时钟，重连不重发历史控制。
