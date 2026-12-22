@@ -49,6 +49,25 @@ python pc/console.py
 
 未设置 VEHICLE_TEST_HOST 时，测试临时启动 Python TCP 替身，只验证 PC，不验证 C++。仓库根部 chassis_console.py 是旧原型，与新帧格式不兼容。
 
+### 开机自启（systemd）
+
+仓库 `server/` 提供三个单元，登录/重启后自动配置 CAN 接口并拉起服务：
+
+- `qtcar-can0.service`：`can0` 配置为 500 kbit/s、`restart-ms 100` 并 UP（底盘）
+- `qtcar-can1.service`：`can1` 配置为 500 kbit/s、`restart-ms 100` 并 UP（SV200）
+- `qtcar-server.service`：以 `linaro` 运行 `vehicle_server --bind 0.0.0.0 --port 9527 --can can0 --sv200-can can1 --log /var/log/qtcar/vehicle_server.log`，`Restart=always`、`RestartSec=2`
+
+安装或更新（先停掉手动启动的同进程，避免端口占用）：
+
+```bash
+sudo cp server/qtcar-can0.service server/qtcar-can1.service server/qtcar-server.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now qtcar-can0.service qtcar-can1.service qtcar-server.service
+systemctl status qtcar-can0.service qtcar-can1.service qtcar-server.service --no-pager
+journalctl -u qtcar-server.service -f
+tail -f /var/log/qtcar/vehicle_server.log
+```
+
 ## 2. PC 操作验收
 
 1. 连接后看顶部主机、架构、运行时间和 CAN 状态。未指定 CAN 时反馈未知是预期结果。选择 system.echo 输入中文，单次执行，到应答详情核对原文。
