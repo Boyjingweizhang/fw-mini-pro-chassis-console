@@ -1,4 +1,5 @@
 #include "service.h"
+#include "motion.h"
 #include <cstdio>
 
 static QFile logFile;
@@ -33,6 +34,8 @@ int main(int argc, char **argv) {
     cli.addOption({"port", "TCP port (overrides config)", "port", "9527"});
     cli.addOption({"can", "Optional read-only chassis SocketCAN interface (overrides config)", "name"});
     cli.addOption({"sv200-can", "Optional read-only SV200 SocketCAN interface (overrides config)", "name"});
+    cli.addOption({"chassis-tx", "Enable real chassis CAN transmit commands (default off)"});
+    cli.addOption({"allow-raw-can", "Allow restricted raw CAN command frames (requires --chassis-tx)"});
     cli.addOption({"log", "Log file path, stderr is always written", "file"});
     cli.process(app);
 
@@ -59,6 +62,7 @@ int main(int argc, char **argv) {
     QString bind = "0.0.0.0";
     int port = 9527;
     QString canInterface, sv200Interface, logPath;
+    bool chassisTx = false, allowRawCan = false;
     auto readString = [&](const char *key, QString &target) {
         if (!config.contains(key)) return;
         if (!config.value(key).isString()) {
@@ -67,10 +71,20 @@ int main(int argc, char **argv) {
         }
         target = config.value(key).toString();
     };
+    auto readBool = [&](const char *key, bool &target) {
+        if (!config.contains(key)) return;
+        if (!config.value(key).isBool()) {
+            configError = QString("config key '%1' must be a boolean").arg(key);
+            return;
+        }
+        target = config.value(key).toBool();
+    };
     readString("bind", bind);
     readString("can", canInterface);
     readString("sv200_can", sv200Interface);
     readString("log", logPath);
+    readBool("chassis_tx", chassisTx);
+    readBool("allow_raw_can", allowRawCan);
     if (config.contains("port")) {
         const auto value = config.value("port");
         if (!value.isDouble() || value.toDouble() != double(int(value.toDouble()))
@@ -88,6 +102,9 @@ int main(int argc, char **argv) {
     if (cli.isSet("can")) canInterface = cli.value("can");
     if (cli.isSet("sv200-can")) sv200Interface = cli.value("sv200-can");
     if (cli.isSet("log")) logPath = cli.value("log");
+    if (cli.isSet("chassis-tx")) chassisTx = true;
+    if (cli.isSet("allow-raw-can")) allowRawCan = true;
+    if (allowRawCan && !chassisTx) configError = "--allow-raw-can requires --chassis-tx";
     if (!configError.isEmpty()) {
         qCritical().noquote() << configError;
         return 2;
@@ -108,12 +125,17 @@ int main(int argc, char **argv) {
         return 2;
     }
 
-    Service service;
+    Service service(chassisTx, allowRawCan);
     QTimer canTimer;
     if (!canInterface.isEmpty()) {
         service.chassis.openBus(canInterface);
         if (service.chassis.fd < 0)
             qWarning() << "chassis CAN open failed:" << canInterface << service.chassis.error;
+    }
+    if (chassisTx) {
+        if (canInterface.isEmpty())
+            qWarning() << "--chassis-tx requested without --can; motion commands will fail with STALE_FEEDBACK";
+        service.motion->start();
     }
     if (!sv200Interface.isEmpty()) {
         service.sv200.openBus(sv200Interface);
@@ -146,6 +168,8 @@ int main(int argc, char **argv) {
             << "| monitor only |" << host.toString() << port
             << "| can" << (canInterface.isEmpty() ? QString("(none)") : canInterface)
             << "| sv200_can" << (sv200Interface.isEmpty() ? QString("(none)") : sv200Interface)
+            << "| chassis_tx" << (chassisTx ? "ON" : "off")
+            << "| raw_can" << (allowRawCan ? "ON" : "off")
             << "| config" << (configPath.isEmpty() ? QString("(none)") : configPath);
     return app.exec();
 }

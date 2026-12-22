@@ -6,11 +6,15 @@
 
 | 命令 | params / 结果 |
 |---|---|
-| system.get_status、chassis.get_status、sv200.get_status | 空参，分别返回系统、底盘快照、SV200 快照。系统快照含 can/chassis_valid/can_error、sv200(not_configured/waiting/online/stale/error)/sv200_valid/sv200_can/sv200_error；底盘快照含 channel/bound/error/rx/invalid/valid 与 body/steer/四轮/front/rear/io 及其 valid/age_ms；SV200 快照含 channel/bound/error/rx/invalid/valid/age_ms/buffer_bytes/stats 与 rmc/gga/gsa/gsv/inspvaxa/ins 及各自 valid/age_ms |
+| system.get_status、chassis.get_status、sv200.get_status | 空参，分别返回系统、底盘快照、SV200 快照。系统快照含 mode(monitor/control)、can_tx、chassis_valid/can_error/chassis_control、sv200(not_configured/waiting/online/stale/error)/sv200_valid/sv200_can/sv200_error；底盘快照含 channel/bound/error/rx/invalid/valid/tx/tx_errors 与 body/steer/四轮/front/rear/io 及其 valid/age_ms；SV200 快照含 channel/bound/error/rx/invalid/valid/age_ms/buffer_bytes/stats 与 rmc/gga/gsa/gsv/inspvaxa/ins 及各自 valid/age_ms |
+| chassis.get_control、chassis.control | 空参查询与 10 Hz 主题。返回 enabled、raw_enabled、state(idle/action_prepare/action_run/action_stopping/job_unlock/job_park/job_pre_steer/job_raw)、reason、action_id/action/action_done/action_reason、job、lease_ms、feedback_ok/safe/stopped/remote/estop/bumper/charging、target、output、tx{frames,errors,last_gap_ms,max_gap_ms}、counters、last_job |
+| chassis.unlock、chassis.park、chassis.stop、chassis.pre_steer | 一次性底盘控制作业，需启动时 `--chassis-tx`（默认只读时 available=false 并带 reason）。unlock/park/pre_steer 返回 accepted=true 后通过 chassis.control 查询结果；stop 请求 500 ms 平滑降速停车，停车确认后停止发送 |
+| chassis.velocity、chassis.steering | 持续/定时动作，必须经 START 提交且仅支持单步；velocity 参数 vx_mps/vy_mps/wz_dps（±0.3/±0.3/±30，vy 与 wz 不可同时非零），steering 参数 gear(4t4d/crab)、speed_mps(±0.3)、angle_deg(±90)。START 返回 refresh_ms=100，续期 300 ms；UPDATE 仅允许同档位/同模式且不改变轮向；STOP/RELEASE 进入停车并在停稳（或超时）后发 `motion.finished` 事件（reason=stopped/released/completed/expired 或故障原因） |
+| chassis.raw_can | 需同时启用 `--chassis-tx --allow-raw-can`；参数 id（仅 18C4D1D0/18C4D2D0/18C4D7D0）与 data（16 位 hex/8 字节原样），仅在空闲、停稳、反馈新鲜且无安全触发时发送单帧 |
 | system.echo | text 为最多 256 个 UTF-16 代码单元的字符串，原样返回 |
 | system.list_commands、system.list_topics、system.list_parameters | 空参，数据均在 data.items。主题提供 name、max_hz。命令提供 name、group、title、params、modes、available、reason、requires_control |
 | subscribe | topics 为 name、hz 对象数组。完整替换本连接订阅，空数组取消。hz 必须为不超过 max_hz 的整数，非法请求保留旧配置。类型 3 含 topic、t_ms（服务启动以来的发布毫秒）、data |
-| device.get_status、device.state | 发现示例。前者空参返回 valid=false、reason=not_connected；后者为 5 Hz 主题，内容相同。当前可见主题为 system.status（5 Hz）、chassis.state（20 Hz）、demo.state（20 Hz）、device.state（5 Hz）、sv200.state（10 Hz，内容同 sv200.get_status） |
+| device.get_status、device.state | 发现示例。前者空参返回 valid=false、reason=not_connected；后者为 5 Hz 主题，内容相同。当前可见主题为 system.status（5 Hz）、chassis.state（20 Hz）、chassis.control（10 Hz）、demo.state（20 Hz）、device.state（5 Hz）、sv200.state（10 Hz，内容同 sv200.get_status） |
 | demo.preview | 发现示例。参数 distance 为 0～10 m 的 double（默认 1），profile 为 smooth/fast 枚举（默认 smooth），成功时原样回显参数 |
 | demo.calibrate | 发现示例。available=false、reason="未连接模拟标定设备"，执行返回 UNAVAILABLE |
 | demo.set_value、parameter.set | 前者 value 范围 ±100。后者 name 为 demo.scale，value 为 0.1～10，服务重启复位 |

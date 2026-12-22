@@ -1,0 +1,14 @@
+[Unit]
+Description=Configure can1 at 500 kbit/s for qtcar (SocketCAN, SV200)
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=-/usr/sbin/ip link set can1 down
+ExecStart=/usr/sbin/ip link set can1 type can bitrate 500000 restart-ms 100
+ExecStart=/usr/sbin/ip link set can1 up
+ExecStop=-/usr/sbin/ip link set can1 down
+
+[Install]
+WantedBy=multi-user.target

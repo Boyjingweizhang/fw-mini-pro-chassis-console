@@ -21,6 +21,7 @@
 !/server/config.example.json
 !/server/*.cpp
 !/server/*.h
+!/server/*.service
 !/pc/
 /pc/*
 !/pc/*.py

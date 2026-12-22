@@ -2,6 +2,7 @@
 #include <QtCore>
 #include <QtNetwork>
 #include <functional>
+#include <memory>
 using Json = QJsonObject;
 using Array = QJsonArray;
 
@@ -9,9 +10,13 @@ struct Chassis {
     QString channel, error;
     int fd = -1;
     quint64 received = 0, invalid = 0;
+    quint64 transmitted = 0, txErrors = 0;
+    mutable QMutex mutex;
+    QMutex txMutex;
     QMap<QString, QPair<qint64, Json>> samples;
     void openBus(const QString &name);
     void poll(qint64 now);
+    bool sendFrame(quint32 canId, const QByteArray &data);
     Json state(qint64 now) const;
     ~Chassis();
 };
@@ -47,16 +52,20 @@ struct Topic {
     int maxHz = 0;
     std::function<Json()> snapshot;
 };
+class ChassisControl;
 struct Service {
     QElapsedTimer clock;
     Chassis chassis;
     Sv200 sv200;
+    std::unique_ptr<ChassisControl> motion;
+    bool chassisTxEnabled = false, allowRawCan = false;
     QMap<QString,Command> commands;
     QMap<QString,Topic> topics;
     QMap<QString,Json> parameters;
     QString demoOwner;
     double value = 0, scale = 1;
-    Service();
+    Service(bool enableChassisTx = false, bool enableRawCan = false);
+    ~Service();
     Json status() const;
     void add(QString name, QString title, Array fields,
              std::function<Json(Session &, const Json &)> run);
@@ -74,6 +83,9 @@ struct Session : QObject {
     Array steps;
     int index = 0;
     qint64 deadline = 0, expires = 0, lastRead = 0;
+    bool chassisAction = false;
+    bool stopPending = false;
+    QString stopReason;
     Session(Service &, QTcpSocket *);
     void read();
     void send(int type, quint32 seq, const Json &msg);

@@ -52,7 +52,7 @@ def main(addr):
         first.sendall(data[:7])
         first.sendall(data[7:]+request(2,"system.echo",text="工控机"))
         status = receive(first,2,1)
-        assert status["can_tx"] is False and status["mode"]=="monitor", status
+        assert status["mode"] in ("monitor","control") and isinstance(status["can_tx"],bool), status
         print("status",status)
         assert receive(first,2,2)=={"text":"工控机"}
         first.sendall(request(3,"demo.set_value",value=101)+request(4,"missing"))
@@ -124,7 +124,15 @@ def main(addr):
         commands = {x["name"]:x for x in receive(first,2,60)["items"]}
         topics = {x["name"]:x for x in receive(first,2,61)["items"]}
         assert "chassis.get_status" in commands and "sv200.get_status" in commands
+        assert "chassis.get_control" in commands
+        for name in ("chassis.unlock","chassis.park","chassis.stop",
+                     "chassis.velocity","chassis.steering","chassis.pre_steer","chassis.raw_can"):
+            assert name in commands, name
+            assert commands[name]["requires_control"] is True, name
+        assert commands["chassis.velocity"]["modes"]==["continuous","timed"]
+        assert commands["chassis.steering"]["modes"]==["continuous","timed"]
         assert topics["sv200.state"]["max_hz"]==10
+        assert topics["chassis.control"]["max_hz"]==10
         first.sendall(request(62,"chassis.get_status"))
         chassis = receive(first,2,62)
         for key in ("channel","bound","error","rx","invalid","valid"):
@@ -142,6 +150,18 @@ def main(addr):
         assert "valid" in sample["data"] and "stats" in sample["data"]
         first.sendall(request(65,"subscribe",topics=[]))
         receive(first,2,65)
+        first.sendall(request(66,"chassis.get_control"))
+        control = receive(first,2,66)
+        for key in ("enabled","raw_enabled","state","target","tx"):
+            assert key in control, key
+        first.sendall(request(67,"subscribe",topics=[dict(name="chassis.control",hz=10)]))
+        receive(first,2,67)
+        sample = receive(first,3)
+        while sample["topic"]!="chassis.control":
+            sample = receive(first,3)
+        assert "enabled" in sample["data"] and "tx" in sample["data"]
+        first.sendall(request(68,"subscribe",topics=[]))
+        receive(first,2,68)
 
         # Subscription rates must be integers within advertised limits.
         first.sendall(request(40,"subscribe",topics=[dict(name="demo.state",hz=1.5)]))

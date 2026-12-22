@@ -1,4 +1,5 @@
 #include "service.h"
+#include "motion.h"
 
 constexpr int MaxBody = 1024*1024;
 Session::Session(Service &s, QTcpSocket *p) : QObject(p->parent()), service(s), socket(p) {
@@ -50,7 +51,19 @@ void Session::read() {
         auto doc = QJsonDocument::fromJson(input.mid(offset+16,int(len)));
         offset += 16+int(len);
         lastRead = service.clock.elapsed();
-        if (!action.isEmpty() && lastRead>=expires) finish("expired");
+        if (!action.isEmpty() && !stopPending && lastRead>=expires) {
+            if (chassisAction) {
+                if (service.motion->requestStopAction(action,"expired",lastRead)
+                        .value("ok").toBool()) {
+                    stopPending = true;
+                    stopReason = "expired";
+                } else {
+                    finish("expired");
+                }
+            } else {
+                finish("expired");
+            }
+        }
         auto reply = doc.isObject() ? execute(doc.object()) : fail("INVALID_JSON");
         send(reply.value("ok").toBool()?2:7, seq, reply);
         if (socket->state()!=QAbstractSocket::ConnectedState) return;
@@ -61,7 +74,31 @@ void Session::read() {
 void Session::tick() {
     auto now = service.clock.elapsed();
     if (now-lastRead>30000) { socket->abort(); return; }
-    if (!action.isEmpty()) {
+    if (chassisAction) {
+        const QString done = service.motion->doneReason(action);
+        if (!done.isEmpty()) {
+            stopPending = false;
+            finish(done);
+        } else if (!stopPending) {
+            if (now>=expires) {
+                if (service.motion->requestStopAction(action,"expired",now)
+                        .value("ok").toBool()) {
+                    stopPending = true;
+                    stopReason = "expired";
+                } else {
+                    finish("expired");
+                }
+            } else if (deadline && now>=deadline) {
+                if (service.motion->requestStopAction(action,"completed",now)
+                        .value("ok").toBool()) {
+                    stopPending = true;
+                    stopReason = "completed";
+                } else {
+                    finish("completed");
+                }
+            }
+        }
+    } else if (!action.isEmpty()) {
         if (now>=expires) finish("expired");
         else if (deadline && now>=deadline) {
             if (++index < steps.size()) startStep();

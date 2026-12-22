@@ -1,0 +1,14 @@
+[Unit]
+Description=Configure can0 at 500 kbit/s for qtcar (SocketCAN, chassis feedback)
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=-/usr/sbin/ip link set can0 down
+ExecStart=/usr/sbin/ip link set can0 type can bitrate 500000 restart-ms 100
+ExecStart=/usr/sbin/ip link set can0 up
+ExecStop=-/usr/sbin/ip link set can0 down
+
+[Install]
+WantedBy=multi-user.target
