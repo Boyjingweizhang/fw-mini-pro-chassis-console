@@ -137,6 +137,10 @@ def main(addr):
         chassis = receive(first,2,62)
         for key in ("channel","bound","error","rx","invalid","valid"):
             assert key in chassis, key
+        for key in ("battery","battery_flags","drive_motor_current",
+                    "steer_motor_current","fault"):
+            if key in chassis:
+                assert "valid" in chassis[key] and "age_ms" in chassis[key], key
         first.sendall(request(63,"sv200.get_status"))
         sv200 = receive(first,2,63)
         for key in ("channel","bound","error","rx","invalid","valid","stats"):

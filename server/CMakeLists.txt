@@ -23,7 +23,7 @@ if(BUILD_TESTING)
   endif()
   add_test(NAME sv200 COMMAND sv200_tests)
 
-  add_executable(chassis_tests chassis_tests.cpp chassis_codec.cpp motion.cpp)
+  add_executable(chassis_tests chassis_tests.cpp chassis_codec.cpp chassis.cpp motion.cpp)
   target_include_directories(chassis_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
   target_link_libraries(chassis_tests PRIVATE Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Network)
   if(MSVC)
