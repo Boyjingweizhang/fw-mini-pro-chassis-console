@@ -20,7 +20,7 @@ INSPVATZCB 按《SV200-INS 数据接口协议》表 6-6、6-7 的小端布局解
 
 ## 车载服务与 PC 调试台（新工程）
 
-先看 [开发交接与运行指南](docs/HANDOFF.md)。当前版本提供只读底盘反馈和内存模拟动作，不会向 CAN 发帧。现有 Python 原型保留独立运行。
+先看 [开发交接与运行指南](docs/HANDOFF.md)。当前版本默认提供只读底盘/SV200 状态和内存模拟动作；底盘写入默认关闭，必须显式 `--chassis-tx` 才会发送控制帧。现有 Python 原型保留独立运行。
 
 工控机在仓库根目录运行以下命令，默认监听 `0.0.0.0:9527`（面向隔离联调网络；可用 `--bind 127.0.0.1` 限制为仅本机）。
 
@@ -31,6 +31,8 @@ cmake --build build -j2
 ```
 
 接入实车只读通道时运行 `./build/vehicle_server --can can0 --sv200-can can1`（`sv200_can` 也可写入 JSON 配置）。第二个终端运行 `python3 pc/check_server.py`。Windows 安装 PyQt5 后运行 `python pc/console.py`。远程连接见指南的 SSH 转发示例。SV200 独立只读监测见 `pc/sv200_can.py` 与 `pc/sv200_monitor.py`。开机自启单元见 `server/qtcar-can0.service`、`server/qtcar-can1.service`、`server/qtcar-server.service`，安装步骤见 `docs/HANDOFF.md`。
+
+底盘写入默认关闭（只读监测）；经台架安全验证后可用 `--chassis-tx`（配置 `chassis_tx`）开启 `chassis.unlock/park/stop/velocity/steering/pre_steer` 等控制指令，受限原始帧另需 `--allow-raw-can`（配置 `allow_raw_can`）。默认 systemd 单元保持只读，安全要求与操作步骤见 `docs/HANDOFF.md`。
 
 ## 原 Python 验证工具
 

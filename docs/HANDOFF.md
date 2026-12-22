@@ -16,7 +16,7 @@ cmake --build build -j2
 
 服务默认监听 `0.0.0.0:9527`（隔离联调网络，PC 可直接连接工控机 IP；需要限制本机访问时用 `--bind 127.0.0.1`）。另开工控机终端，在同一仓库执行以下命令。测试会更改内存模拟值，请使用独立测试实例，不要同时让其他客户端运行动作。
 
-可选 JSON 配置文件支持 `bind`、`port`、`can`、`sv200_can`、`log` 五个键，命令行显式传入的 `--bind/--port/--can/--sv200-can/--log` 优先。`can` 为底盘反馈接口，`sv200_can` 为 SV200 接口，两者均只读且可独立留空。格式错误或取值非法时进程以退出码 2 拒绝启动。不指定 `--log` 时日志写到标准错误；指定后同时追加到文件（含时间戳、级别、客户端连接/断开、动作结束和坏帧原因）。示例：
+可选 JSON 配置文件支持 `bind`、`port`、`can`、`sv200_can`、`chassis_tx`、`allow_raw_can`、`log` 键，命令行显式传入的 `--bind/--port/--can/--sv200-can/--chassis-tx/--allow-raw-can/--log` 优先。`can` 为底盘接口，`sv200_can` 为 SV200 接口，两者可独立留空；底盘写入默认关闭。格式错误或取值非法时进程以退出码 2 拒绝启动。不指定 `--log` 时日志写到标准错误；指定后同时追加到文件（含时间戳、级别、客户端连接/断开、动作结束和坏帧原因）。示例：
 
 ```bash
 cp server/config.example.json local_config.json   # 根目录新文件已被 .gitignore 忽略
@@ -105,7 +105,7 @@ ip -details -statistics link show can1
 ```
 
 - 底盘通道：过滤扩展帧反馈 ID（D1/D2/D6～DA/DC/DD），校验 BCC、DLC 和 150 ms 时效，输出 body、steer、四轮、前后轴和 io。
-- SV200 通道：内核过滤标准帧 `0x123`（默认 500 kbit/s），按 500 ms gap 重组字节流，解析 NMEA ASCII（XOR 校验，GGA/RMC/GSA/GSV/INSPVAXA）和二进制 INSPVATZCB（CRC32 校验）。输出 rmc、gga、gsa、gsv、inspvaxa 和 ins（含六轴、GNSS/INS 状态、有效性与 age_ms），由 `sv200.state` 主题（默认 10 Hz）和 `sv200.get_status` 命令提供；`system.get_status` 增加 sv200、sv200_valid、sv200_can、sv200_error。任一段超过 2 s 未更新时对应 valid=false。当前不含 SV200 串口、原始帧导出、设备配置、CAN 写入或任何实车运动功能。
+- SV200 通道：内核过滤标准帧 `0x123`（默认 500 kbit/s），按 500 ms gap 重组字节流，解析 NMEA ASCII（XOR 校验，GGA/RMC/GSA/GSV/INSPVAXA）和二进制 INSPVATZCB（CRC32 校验）。输出 rmc、gga、gsa、gsv、inspvaxa 和 ins（含六轴、GNSS/INS 状态、有效性与 age_ms），由 `sv200.state` 主题（默认 10 Hz）和 `sv200.get_status` 命令提供；`system.get_status` 增加 sv200、sv200_valid、sv200_can、sv200_error。任一段超过 2 s 未更新时对应 valid=false。当前不含 SV200 串口、原始帧导出或设备配置。底盘写入仅在显式 `--chassis-tx` 时开放，见下节。
 
 独立的 SV200 监测脚本（只接收，不发送 CAN 帧）：
 
@@ -116,6 +116,26 @@ python3 pc/sv200_monitor.py --channel can1 --seconds 10   # 每秒摘要，接�
 
 valid 仅表示近期收到合法车体及 I/O 反馈或 SV200 报文，不能代表可行驶或已定位。各轮和前后轴另外检查各自有效性；GNSS 未定位时 RMC status=V、GSV visible=0、INS 坐标为零属于正常现象。
 
+### 底盘控制（第一阶段，默认只读）
+
+底盘写入默认关闭，避免误发运动帧。启动参数加 `--chassis-tx`（或配置 `"chassis_tx": true`）才启用 `ChassisControl` 50 Hz 控制线程和以下指令；`--allow-raw-can`（配置 `"allow_raw_can": true`）额外开放受限原始帧。当前 systemd 单元未开启写入，必须在架空车轮、确认实体遥控器与急停在位并完成台架验证后才考虑加参数。
+
+| 指令 | 说明 |
+|---|---|
+| `chassis.get_status` / `chassis.get_control` | 底盘只读快照 / 控制状态、安全联锁、租期、TX 帧数与间隔 |
+| `chassis.unlock` | 安全停车解锁：在满足停稳且无遥控/急停/防撞/充电时，保持其他 I/O 位并发送 4 帧 D7D0 解锁下降沿（约 20 ms 间隔） |
+| `chassis.park` | 发送 D1D0 01 档零速，直到反馈确认档位 01 且停稳 200 ms |
+| `chassis.stop` | 请求平稳停车（500 ms 平滑降速到零，确认停稳后停止发送） |
+| `chassis.pre_steer` | D2D0 零速预转向：`gear` 为 `4t4d`(05) 或 `crab`(07)，`angle_deg` 为 -90～90，直到轮角/档位反馈确认 |
+| `chassis.velocity` | D1D0 车体速度：`vx_mps`、`vy_mps`、`wz_dps`（限制 ±0.3 m/s、±30 °/s；`vy` 与 `wz` 不可同时非零）；必须经持续/定时动作 START 下发 |
+| `chassis.steering` | D2D0 虚拟轮：`gear`、`speed_mps`、`angle_deg`；必须经持续/定时动作 START 下发 |
+| `chassis.raw_can` | 仅在启用 `--allow-raw-can` 且空闲、停稳、反馈新鲜、无安全触发时发送单帧，ID 仅限 `18C4D1D0/18C4D2D0/18C4D7D0`，数据必须是 16 位十六进制（8 字节原样） |
+
+- 动作：`chassis.velocity` / `chassis.steering` 支持 PC 界面的持续或定时模式；START 返回 `refresh_ms=100`，PC 每 100 ms 续期，300 ms 未续期或断链自动进入停车。同一时刻只允许一个底盘动作或一次性作业，重复 START 返回 BUSY。支持单步 UPDATE（不得改变档位/轮向/家族）。
+- 安全联锁：发送和保持期间每个周期检查车体、I/O、四轮、前后轴反馈新鲜；反馈缺失/过期、档位或轮角偏离、实体遥控接管、急停、防撞条或充电状态触发时，立即按策略停止输出；遥控接管时**不争发**任何帧。请求工况必须停稳；D1D0 06 档需四轮 0°±2°，D1D0 08 档和 D2D0 先在零速阶段切档/对轮并确认（08 非零向量后 3 s 内确认轮向）。
+- 发送周期 20 ms（最小间隔 10 ms，单调时钟调度，不追发），每个控制帧独立 4 bit 滚动计数与 BCC；状态经 `chassis.control` 主题（默认 10 Hz）和 `chassis.get_control` 输出。
+- 已知边界：默认 500 ms 平滑起停，尚未接入定时动作的预转/停稳分离、完整动作序列表、STOP 保持授权/RELEASE 等待确认的完整 V0.4 语义以及 S 型路线编排；实车运动控制尚未经过上车验证，禁止直接用于实车场地测试。模拟/固定向量回归见 `ctest` 的 `chassis_tests`。
+
 ## 4. 给接手开发者的任务书
 
 先在目标机建立绿色测试基线。每次接一个模块，更新测试、协议和开发计划，提交时记录环境及实测结果。仓库根 .gitignore 采用白名单，新增目录务必用 git status -uall 确认。不要提交 build、原始现场日志、凭据或本地绝对路径。
@@ -125,7 +145,8 @@ valid 仅表示近期收到合法车体及 I/O 反馈或 SV200 报文，不能�
 | server/main.cpp | 启动、命令行配置、监听与只读采集定时器 |
 | server/service.h、modules.cpp | 服务共享状态、注册描述、一次性命令、模拟动作 |
 | server/session.cpp | 每连接分帧、参数验证、订阅与事件调度 |
-| server/chassis.cpp | Linux SocketCAN 底盘只读收帧、BCC 和物理量换算 |
+| server/chassis.cpp | Linux SocketCAN 底盘收帧/发帧、BCC 和物理量换算 |
+| server/chassis_codec.*、motion.*、chassis_tests.cpp | 底盘 D1D0/D2D0/D7D0 编解码、50 Hz 控制线程、安全联锁与固定向量/模拟状态测试 |
 | server/sv200.cpp、sv200_tests.cpp | SV200 SocketCAN 只读收帧、字节流重组、NMEA/INSPVATZCB 解析与固定向量测试 |
 | pc/wire.py | v1 编解码、请求配对、连接异常和积压处理 |
 | pc/sv200_can.py、sv200_monitor.py | SV200 独立只读监测脚本与掉线重连监控 |

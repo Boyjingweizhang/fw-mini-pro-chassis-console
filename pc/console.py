@@ -463,8 +463,8 @@ class Console(W.QWidget):
                 w = W.QSpinBox()
                 w.setRange(0,s["max_hz"])
                 w.setSuffix(" Hz")
-                w.setValue({"chassis.state":10,"demo.state":10,"system.status":1,
-                            "sv200.state":2}.get(s["name"],0))
+                w.setValue({"chassis.state":10,"chassis.control":5,"demo.state":10,
+                            "system.status":1,"sv200.state":2}.get(s["name"],0))
                 self.topics[s["name"]] = w
                 self.sub_form.addRow(s["name"],w)
             self.subscribe()

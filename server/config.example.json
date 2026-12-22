@@ -3,5 +3,7 @@
   "port": 9527,
   "can": "",
   "sv200_can": "",
+  "chassis_tx": false,
+  "allow_raw_can": false,
   "log": ""
 }

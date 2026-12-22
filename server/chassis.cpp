@@ -32,9 +32,41 @@ void Chassis::openBus(const QString &name) {
 #endif
 }
 
+bool Chassis::sendFrame(quint32 canId, const QByteArray &data) {
+#ifdef Q_OS_LINUX
+    QMutexLocker locker(&txMutex);
+    if (fd < 0 || data.size() != 8) {
+        QMutexLocker stats(&mutex);
+        ++txErrors;
+        return false;
+    }
+    can_frame frame{};
+    frame.can_id = canId | CAN_EFF_FLAG;
+    frame.can_dlc = 8;
+    std::memcpy(frame.data, data.constData(), 8);
+    const auto count = ::write(fd, &frame, sizeof(frame));
+    if (count != int(sizeof(frame))) {
+        QMutexLocker stats(&mutex);
+        ++txErrors;
+        return false;
+    }
+    {
+        QMutexLocker stats(&mutex);
+        ++transmitted;
+    }
+    return true;
+#else
+    Q_UNUSED(canId)
+    Q_UNUSED(data)
+    ++txErrors;
+    return false;
+#endif
+}
+
 void Chassis::poll(qint64 now) {
 #ifdef Q_OS_LINUX
     if (fd < 0) return;
+    QMutexLocker locker(&mutex);
     for (int n = 0; n < 128; ++n) {
         can_frame f{};
         const auto count = ::read(fd, &f, sizeof(f));
@@ -78,9 +110,18 @@ void Chassis::poll(qint64 now) {
         } else if (reg == 0xda) {
             key = "io";
             data["bumper"] = f.data[3]&63;
+            data["bumper_mask"] = int(f.data[3]&63);
             data["estop"] = bool(f.data[5]&1);
             data["remote"] = bool(f.data[5]&2);
             data["charging"] = (f.data[5]>>2)&3;
+            data["lights_mode"] = bool(f.data[0]&1);
+            data["unlock_ack"] = bool(f.data[0]&2);
+            data["low_power"] = bool(f.data[0]&4);
+            data["low_triggered"] = bool(f.data[0]&8);
+            data["headlight"] = bool(f.data[1]&1);
+            data["turn_light"] = int((f.data[1]>>2)&3);
+            data["brake_light"] = bool(f.data[1]&16);
+            data["low_ratio"] = int(f.data[2]);
         } else {
             key = reg == 0xdc ? "front" : "rear";
             data["left_deg"] = signed16(0)/100.;
@@ -94,8 +135,10 @@ void Chassis::poll(qint64 now) {
 }
 
 Json Chassis::state(qint64 now) const {
+    QMutexLocker locker(&mutex);
     Json out{{"channel",channel},{"bound",fd>=0},{"error",error},
-             {"rx",double(received)},{"invalid",double(invalid)}};
+             {"rx",double(received)},{"invalid",double(invalid)},
+             {"tx",double(transmitted)},{"tx_errors",double(txErrors)}};
     for (auto it = samples.cbegin(); it != samples.cend(); ++it) {
         auto data = it->second;
         const auto age = now-it->first;
