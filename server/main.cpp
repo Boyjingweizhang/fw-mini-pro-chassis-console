@@ -29,7 +29,7 @@ int main(int argc, char **argv) {
     cli.addHelpOption();
     cli.addVersionOption();
     cli.addOption({"config", "JSON configuration file", "file"});
-    cli.addOption({"bind", "Listen IP (overrides config)", "ip", "127.0.0.1"});
+    cli.addOption({"bind", "Listen IP (overrides config)", "ip", "0.0.0.0"});
     cli.addOption({"port", "TCP port (overrides config)", "port", "9527"});
     cli.addOption({"can", "Optional read-only chassis SocketCAN interface (overrides config)", "name"});
     cli.addOption({"sv200-can", "Optional read-only SV200 SocketCAN interface (overrides config)", "name"});
@@ -56,7 +56,7 @@ int main(int argc, char **argv) {
     }
 
     QString configError;
-    QString bind = "127.0.0.1";
+    QString bind = "0.0.0.0";
     int port = 9527;
     QString canInterface, sv200Interface, logPath;
     auto readString = [&](const char *key, QString &target) {
