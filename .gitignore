@@ -14,3 +14,12 @@
 !/docs/ARCHITECTURE.md
 !/docs/DEVELOPMENT.md
 !/docs/PROTOCOL.md
+!/docs/HANDOFF.md
+!/server/
+/server/*
+!/server/CMakeLists.txt
+!/server/*.cpp
+!/server/*.h
+!/pc/
+/pc/*
+!/pc/*.py

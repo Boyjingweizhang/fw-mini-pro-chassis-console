@@ -1,5 +1,21 @@
 # FW-mini-pro 底盘 CAN 调试台
 
+## 车载服务与 PC 调试台（新工程）
+
+先看 [开发交接与运行指南](docs/HANDOFF.md)。当前版本提供只读底盘反馈和内存模拟动作，不会向 CAN 发帧。现有 Python 原型保留独立运行。
+
+工控机在仓库根目录运行以下命令，默认仅监听本机。
+
+```bash
+cmake -S server -B build
+cmake --build build -j2
+./build/vehicle_server
+```
+
+第二个终端运行 `python3 pc/check_server.py`。Windows 安装 PyQt5 后运行 `python pc/console.py`。远程连接见指南的 SSH 转发示例。
+
+## 原 Python 验证工具
+
 通过 PyQt5 面板监听底盘反馈、编排 D1D0 车体速度与 D2D0 虚拟轮动作，并记录 CAN 收发日志。D2D0 预设包含单圈、多圈平滑口字和直接起停的对比路线。
 
 ## Windows 启动

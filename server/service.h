@@ -1,0 +1,67 @@
+#pragma once
+#include <QtCore>
+#include <QtNetwork>
+#include <functional>
+using Json = QJsonObject;
+using Array = QJsonArray;
+
+struct Chassis {
+    QString channel, error;
+    int fd = -1;
+    quint64 received = 0, invalid = 0;
+    QMap<QString, QPair<qint64, Json>> samples;
+    void openBus(const QString &name);
+    void poll(qint64 now);
+    Json state(qint64 now) const;
+    ~Chassis();
+};
+
+class Session;
+struct Command {
+    Json description;
+    std::function<Json(Session &, const Json &)> run;
+};
+struct Topic {
+    int maxHz = 0;
+    std::function<Json()> snapshot;
+};
+struct Service {
+    QElapsedTimer clock;
+    Chassis chassis;
+    QMap<QString,Command> commands;
+    QMap<QString,Topic> topics;
+    QMap<QString,Json> parameters;
+    QString demoOwner;
+    double value = 0, scale = 1;
+    Service();
+    Json status() const;
+    void add(QString name, QString title, Array fields,
+             std::function<Json(Session &, const Json &)> run);
+};
+
+struct Session : QObject {
+    Service &service;
+    QTcpSocket *socket;
+    QByteArray input;
+    struct Subscription { int ms; qint64 next; };
+    QMap<QString,Subscription> subscriptions;
+    quint32 serial = 0;
+    QTimer timer;
+    QString action;
+    Array steps;
+    int index = 0;
+    qint64 deadline = 0, expires = 0, lastRead = 0;
+    Session(Service &, QTcpSocket *);
+    void read();
+    void send(int type, quint32 seq, const Json &msg);
+    void tick();
+    void finish(const QString &reason);
+    void startStep();
+    Json execute(const Json &request);
+    Json control(QString cmd, const Json &params);
+};
+inline Json fail(QString code) { return {{"ok",false},{"error",code}}; }
+inline Json ok(Json data = {}) { return {{"ok",true},{"data",data}}; }
+inline bool between(QJsonValue v, double low, double high) {
+    return v.isDouble() && v.toDouble() >= low && v.toDouble() <= high;
+}

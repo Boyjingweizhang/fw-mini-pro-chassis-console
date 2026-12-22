@@ -1,5 +1,30 @@
 # PC 与车端接口草案
 
+## 当前实现（联调优先使用）
+
+车端与 pc/wire.py 使用下述 16 字节头，版本 1，仅支持 JSON。每个请求都包含 cmd 与对象 params，空参也传 {}。应答类型 2 返回 ok=true 和对象 data，类型 7 返回 ok=false 和字符串 error。按帧头 Sequence 匹配，状态与事件使用独立序号。30 秒未收完整请求断开，PC 每 2 秒查询状态。以下是当前命令，后文含后续设计，尤其是 START 格式和停车语义尚有差异。
+
+| 命令 | params / 结果 |
+|---|---|
+| system.get_status、chassis.get_status | 空参，分别返回系统和只读 CAN 快照 |
+| system.echo | text 为最多 256 个 UTF-16 代码单元的字符串，原样返回 |
+| system.list_commands、system.list_topics、system.list_parameters | 空参，数据均在 data.items。主题提供 name、max_hz。命令提供 name、group、title、params、modes、available |
+| subscribe | topics 为 name、hz 对象数组。完整替换本连接订阅，空数组取消。整数频率为上限，非法请求保留旧配置。类型 3 含 topic、t_ms（服务启动以来的发布毫秒）、data |
+| demo.set_value、parameter.set | 前者 value 范围 ±100。后者 name 为 demo.scale，value 为 0.1～10，服务重启复位 |
+| START | steps 数组 1～64 项，仅 demo.set_value，duration_ms 为 100～600000，单步 0 表示持续。返回 data.action_id、data.refresh_ms |
+| UPDATE、KEEPALIVE、STOP、RELEASE | 都传 action_id。UPDATE 另传 args，仅单步可改。每 100 ms 续期，300 ms 未续期清零。两种停止均清零释放，事件类型 4 可能先于应答到达 |
+
+下面各行分别为独立请求，后续动作号替换为实际返回值。
+
+```json
+{"cmd":"START","params":{"steps":[{"name":"demo.set_value","args":{"value":3},"duration_ms":0}]}}
+{"cmd":"KEEPALIVE","params":{"action_id":"替换我"}}
+{"cmd":"UPDATE","params":{"action_id":"替换我","args":{"value":8}}}
+{"cmd":"STOP","params":{"action_id":"替换我"}}
+```
+
+## 目标设计（以下为原草案）
+
 [架构](ARCHITECTURE.md) · [开发计划](DEVELOPMENT.md) ｜ 2026-12-22
 
 已确定 TCP 长连接、JSON 控制与常规状态、独立的大流量二进制通道。下面的帧值、字段、频率均为联调草案。Python 原型使用逐行 JSON，不能直接接入新帧格式。
