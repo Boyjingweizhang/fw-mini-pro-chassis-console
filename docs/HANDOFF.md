@@ -16,6 +16,13 @@ cmake --build build -j2
 
 服务默认 127.0.0.1:9527。另开工控机终端，在同一仓库执行以下命令。测试会更改内存模拟值，请使用独立测试实例，不要同时让其他客户端运行动作。
 
+可选 JSON 配置文件支持 `bind`、`port`、`can`、`log` 四个键，命令行显式传入的 `--bind/--port/--can/--log` 优先。格式错误或取值非法时进程以退出码 2 拒绝启动。不指定 `--log` 时日志写到标准错误；指定后同时追加到文件（含时间戳、级别、客户端连接/断开、动作结束和坏帧原因）。示例：
+
+```bash
+cp server/config.example.json local_config.json   # 根目录新文件已被 .gitignore 忽略
+./build/vehicle_server --config local_config.json --log /tmp/vehicle_server.log
+```
+
 ```bash
 python3 pc/check_server.py
 VEHICLE_TEST_HOST=127.0.0.1 python3 pc/test_console.py -v

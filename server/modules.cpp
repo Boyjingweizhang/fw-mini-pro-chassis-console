@@ -80,6 +80,7 @@ void Session::startStep() {
 }
 void Session::finish(const QString &reason) {
     if (action.isEmpty()) return;
+    qInfo() << "action finished:" << action << reason;
     const auto old = action;
     service.value = 0;
     service.demoOwner.clear();

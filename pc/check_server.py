@@ -5,11 +5,16 @@ import socket
 import struct
 
 HEADER = struct.Struct("!HBBBBHII")
+MAX_BODY = 1 << 20
 
 
 def request(seq, cmd, **params):
     raw = json.dumps(dict(cmd=cmd, params=params), ensure_ascii=False).encode()
     return HEADER.pack(0x5643,1,1,1,0,0,seq,len(raw))+raw
+
+
+def header(seq, length, magic=0x5643, version=1, kind=1, encoding=1, flags=0, reserved=0):
+    return HEADER.pack(magic,version,kind,encoding,flags,reserved,seq,length)
 
 
 def exact(sock, n):
@@ -26,12 +31,19 @@ def receive(sock, kind, seq=None):
     magic,v,k,e,f,r,s,n = HEADER.unpack(exact(sock,16))
     assert (magic,v,k,e,f,r)==(0x5643,1,kind,1,0,0), (k,s,n)
     assert seq is None or seq==s
-    assert 0<n<=1048576
+    assert 0<n<=MAX_BODY
     obj = json.loads(exact(sock,n))
     if kind==2:
         assert obj["ok"], obj
         return obj["data"]
     return obj
+
+
+def expect_bad_header(addr, seq, raw):
+    with socket.create_connection(addr,3) as sock:
+        sock.sendall(raw)
+        assert receive(sock,7,seq)["error"]=="BAD_HEADER"
+        assert sock.recv(1)==b""
 
 
 def main(addr):
@@ -46,6 +58,48 @@ def main(addr):
         first.sendall(request(3,"demo.set_value",value=101)+request(4,"missing"))
         assert receive(first,7,3)["error"]=="INVALID_PARAM"
         assert receive(first,7,4)["error"]=="UNKNOWN_COMMAND"
+
+        # UTF-16 code-unit boundary for system.echo (256 accepted, 257 rejected).
+        first.sendall(request(30,"system.echo",text="中"*256))
+        assert receive(first,2,30)=={"text":"中"*256}
+        first.sendall(request(31,"system.echo",text="中"*257))
+        assert receive(first,7,31)["error"]=="INVALID_PARAM"
+        first.sendall(request(32,"system.echo",text="😀"*128))
+        assert receive(first,2,32)=={"text":"😀"*128}
+        first.sendall(request(33,"system.echo",text="😀"*129))
+        assert receive(first,7,33)["error"]=="INVALID_PARAM"
+
+        # Parameter validation and readback.
+        first.sendall(request(34,"system.list_parameters"))
+        assert receive(first,2,34)["items"][0]["value"]==1
+        first.sendall(request(35,"parameter.set",name="demo.scale",value=2.5))
+        assert receive(first,2,35)=={"name":"demo.scale","value":2.5}
+        first.sendall(request(36,"system.list_parameters"))
+        assert receive(first,2,36)["items"][0]["value"]==2.5
+        first.sendall(request(37,"parameter.set",name="demo.scale",value=11)
+                      +request(38,"parameter.set",name="other",value=1)
+                      +request(39,"parameter.set",name="demo.scale"))
+        assert receive(first,7,37)["error"]=="INVALID_PARAM"
+        assert receive(first,7,38)["error"]=="INVALID_PARAM"
+        assert receive(first,7,39)["error"]=="INVALID_PARAM"
+
+        # Subscription rates must be integers within advertised limits.
+        first.sendall(request(40,"subscribe",topics=[dict(name="demo.state",hz=1.5)]))
+        assert receive(first,7,40)["error"]=="INVALID_TOPIC_OR_RATE"
+        first.sendall(request(41,"subscribe",topics=[dict(name="demo.state",hz=21)]))
+        assert receive(first,7,41)["error"]=="INVALID_TOPIC_OR_RATE"
+        first.sendall(request(42,"subscribe",topics=[dict(name="missing.topic",hz=1)]))
+        assert receive(first,7,42)["error"]=="INVALID_TOPIC_OR_RATE"
+
+        # Continuous status queries keep sequence pairing stable.
+        last_uptime = -1
+        for seq in range(50,60):
+            first.sendall(request(seq,"system.get_status"))
+            status = receive(first,2,seq)
+            assert status["mode"]=="monitor" and status["can_tx"] is False, status
+            assert status["uptime_ms"]>=last_uptime
+            last_uptime = status["uptime_ms"]
+
         step = dict(name="demo.set_value",args={"value":7},duration_ms=0)
         first.sendall(request(5,"START",steps=[step]))
         action = receive(first,2,5)["action_id"]
@@ -68,11 +122,34 @@ def main(addr):
                 break
         else:
             raise AssertionError("demo output not reset")
+
+    # Malformed JSON body is rejected without disconnecting, then the connection still works.
     with socket.create_connection(addr,3) as sock:
-        sock.sendall(HEADER.pack(0x5643,1,1,1,0,0,11,1048577))
-        assert receive(sock,7,11)["error"]=="BAD_HEADER"
-        assert sock.recv(1)==b""
-    print("PASS: framing, echo, validation, exclusive control, expiry, timed completion, cleanup")
+        body = b"{not json"
+        sock.sendall(header(11,len(body))+body)
+        assert receive(sock,7,11)["error"]=="INVALID_JSON"
+        body = b"[]"
+        sock.sendall(header(12,len(body))+body)
+        assert receive(sock,7,12)["error"]=="INVALID_JSON"
+        sock.sendall(request(13,"system.get_status"))
+        assert receive(sock,2,13)["mode"]=="monitor"
+
+    # Truncated frame followed by disconnect must not disturb later clients.
+    with socket.create_connection(addr,3) as sock:
+        sock.sendall(request(14,"system.get_status")[:10])
+    with socket.create_connection(addr,3) as sock:
+        sock.sendall(request(15,"system.get_status"))
+        assert receive(sock,2,15)["mode"]=="monitor"
+
+    # Header incompatibilities: wrong version, magic, type, encoding, zero/oversized length.
+    expect_bad_header(addr,16,header(16,2,version=2)+b"{}")
+    expect_bad_header(addr,17,header(17,2,magic=0x5644)+b"{}")
+    expect_bad_header(addr,18,header(18,2,kind=2)+b"{}")
+    expect_bad_header(addr,19,header(19,2,encoding=2)+b"{}")
+    expect_bad_header(addr,20,header(20,0))
+    expect_bad_header(addr,21,header(21,MAX_BODY+1))
+    print("PASS: framing, echo, length limits, validation, subscription, continuous status, "
+          "malformed frames, reconnect, exclusive control, expiry, timed completion, cleanup")
 
 
 if __name__=="__main__":
