@@ -10,6 +10,14 @@ from PyQt5 import QtCore as C, QtGui as G, QtWidgets as W
 from wire import Link
 from dashboard import Dashboard
 
+DEFAULT_HZ = {
+    "chassis.state": 20,
+    "chassis.control": 10,
+    "demo.state": 20,
+    "system.status": 5,
+    "sv200.state": 10,
+}
+
 
 def compact(obj):
     return json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
@@ -490,8 +498,7 @@ class Console(W.QWidget):
                 w = W.QSpinBox()
                 w.setRange(0,s["max_hz"])
                 w.setSuffix(" Hz")
-                w.setValue({"chassis.state":10,"chassis.control":5,"demo.state":10,
-                            "system.status":1,"sv200.state":2}.get(s["name"],0))
+                w.setValue(min(DEFAULT_HZ.get(s["name"],0),s["max_hz"]))
                 self.topics[s["name"]] = w
                 self.sub_form.addRow(s["name"],w)
             self.subscribe()
@@ -524,7 +531,8 @@ class Console(W.QWidget):
         if cmd.startswith("system.list_"):
             self.note(f"发现 {len(data['items'])} 项 · {cmd}")
         elif cmd=="subscribe":
-            self.note(f"已订阅 {len(data['topics'])} 个数据主题")
+            rates = "  ".join(f'{x["name"]}={x["hz"]}Hz' for x in data["topics"])
+            self.note(f"已订阅 {len(data['topics'])} 个数据主题" + (f" · {rates}" if rates else ""))
         else:
             self.note(cmd+"    "+compact(data)[:180])
 

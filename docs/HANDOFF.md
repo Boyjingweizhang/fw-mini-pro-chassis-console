@@ -73,7 +73,7 @@ tail -f /var/log/qtcar/vehicle_server.log
 1. 连接后看顶部主机、架构、运行时间和 CAN 状态。未指定 CAN 时反馈未知是预期结果。选择 system.echo 输入中文，单次执行，到应答详情核对原文。
 2. 选 demo.set_value。实时监测选择 demo.state.value。单次写入后观察值，再切持续模式。点执行后改变数字，确认仅点更新参数才改变车端输出。切参数页写 demo.scale，查看 demo.state.scaled。
 3. 停止后切到定时模式，追加两个不同数值的步骤，保存 JSON，删除后重新载入，运行序列。PC 只提交一次并定期续期。动作运行中点击停止，确认后续步骤不继续。模拟 STOP 与 RELEASE 均清零，不能据此推断实车已停。
-4. 订阅频率页设置 0 取消主题，点应用。重新发现会恢复默认订阅。CSV 记录的是 PC 收到的订阅样本，含 PC Unix 时间、服务单调毫秒、主题和 JSON，不能当成全速 CAN 日志。断开会关闭 CSV、清空遥测和撤销续期，重连不会自动执行预设。
+4. 订阅频率页设置 0 取消主题，点“应用订阅”后底部日志会列出当前生效的主题和频率。默认订阅为 chassis.state 20 Hz、chassis.control 10 Hz、sv200.state 10 Hz、demo.state 20 Hz、system.status 5 Hz（不超过服务端 max_hz）；重新发现会恢复这些默认值。CSV 记录的是 PC 收到的订阅样本，含 PC Unix 时间、服务单调毫秒、主题和 JSON，不能当成全速 CAN 日志。断开会关闭 CSV、清空遥测和撤销续期，重连不会自动执行预设。
 5. 若命令为空，先看底部日志和协议版本，确认对端运行的是 vehicle_server。未收到应答超过 5 秒时 PC 关闭连接。界面卡顿也可能导致模拟续期失效。
 
 ## 3. 只读 CAN 联调
