@@ -15,6 +15,7 @@
 !/docs/DEVELOPMENT.md
 !/docs/PROTOCOL.md
 !/docs/HANDOFF.md
+!/docs/PROGRESS.md
 !/server/
 /server/*
 !/server/CMakeLists.txt

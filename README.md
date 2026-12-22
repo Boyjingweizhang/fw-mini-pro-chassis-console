@@ -61,6 +61,7 @@ py -3.11 -m venv .venv
 
 ## 开发记录与架构
 
+- [开发进度追踪](docs/PROGRESS.md) 日常进度看板：维护阶段状态、待办队列，并按下表格式追加每次提交、验证证据和下一步。
 - [开发进度](docs/开发进度.html) 按功能编号记录状态、验收依据和更新日期。本地打开页面编辑后，点击“导出更新后的 HTML”，用导出文件覆盖 `docs/开发进度.html`，再提交到 Git。
 - [导航车系统架构与功能树](docs/导航车系统架构与功能树.html) 记录系统模块及接口。修改仓库内的同名文件，可在 GitHub 文件页的 History 中查看历次修订。
 
@@ -72,3 +73,4 @@ py -3.11 -m venv .venv
 - [系统架构设计](docs/ARCHITECTURE.md)
 - [通信协议设计](docs/PROTOCOL.md)
 - [开发计划与验收记录](docs/DEVELOPMENT.md)
+- [开发进度追踪](docs/PROGRESS.md)

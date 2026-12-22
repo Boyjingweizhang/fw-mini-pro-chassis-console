@@ -1,8 +1,8 @@
 # 车载服务与 PC 调试台开发计划
 
-2026-12-22 ｜ [架构与原型迁移](ARCHITECTURE.md) · [协议草案](PROTOCOL.md)
+2026-12-22 ｜ [架构与原型迁移](ARCHITECTURE.md) · [协议草案](PROTOCOL.md) · [日常进度追踪](PROGRESS.md)
 
-已落地 server/ 和 pc/，见 [交接指南](HANDOFF.md)。PC 模拟联调通过，Qt 构建、真实服务互通和 CAN 台架待验证。以下勾选项按整项验收，不因部分功能实现而提前勾选。
+已落地 server/ 和 pc/，见 [交接指南](HANDOFF.md)。日常每次提交与验证记录维护在 [PROGRESS.md](PROGRESS.md)，本文件保留阶段计划与完整验收记录。以下勾选项按整项验收，不因部分功能实现而提前勾选。
 
 ## 第一阶段
 
