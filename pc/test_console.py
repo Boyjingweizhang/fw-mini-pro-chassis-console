@@ -50,6 +50,19 @@ class Fixture(socketserver.BaseRequestHandler):
 
 
 class Tests(unittest.TestCase):
+    def test_direct_vehicle_socket(self):
+        from wire import N, Link
+        app = W.QApplication.instance() or W.QApplication([])
+        previous = N.QNetworkProxy.applicationProxy()
+        try:
+            proxy = N.QNetworkProxy(N.QNetworkProxy.HttpProxy, "127.0.0.1", 7897)
+            N.QNetworkProxy.setApplicationProxy(proxy)
+            link = Link()
+            self.assertEqual(link.sock.proxy().type(), N.QNetworkProxy.NoProxy)
+            self.assertEqual(N.QNetworkProxy.applicationProxy().type(), proxy.type())
+        finally:
+            N.QNetworkProxy.setApplicationProxy(previous)
+
     def test_wire(self):
         self.assertEqual(HEADER.size,16)
         data = frame(1,5,{"text":"车"})
