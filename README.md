@@ -1,5 +1,23 @@
 # FW-mini-pro 底盘 CAN 调试台
 
+## SV200 独立 CAN 监听与离线解析
+
+脚本直接读适配器，不经过 Qt 服务。实时接收和 PCAN Trace 回放需安装 python-can，candump -L 文本回放只用标准库。在仓库根目录按需要选择一条运行。
+
+```bash
+python pc/sv200_can.py --interface pcan --channel PCAN_USBBUS1 --bitrate 500000 --seconds 30 --raw sample.log --out sample.jsonl
+python3 pc/sv200_can.py --interface socketcan --channel can0 --only GGA INSPVATZCB
+python pc/sv200_can.py --read sample.log
+python pc/sv200_can.py --read capture.trc --only GSA GSV RMC
+python pc/test_sv200_can.py -v
+```
+
+默认按本地原型监听标准 ID 0x123，可用 --id 修改。SocketCAN 速率由系统预先配置。每次只回放一条总线。--raw 与 --out 只新建文件，--only 只限制终端打印。日志可能包含定位信息，勿提交到公共仓库。
+
+输出每行一条完整消息或一页 GSV。rx_s 是最后一片的接收时间。空字段保留 null，定位状态由 quality、RMC status、ins_mode 和 gnss_mode 判断。GSV 按星座和信号分组，complete=true 才附完整列表。相同头且无 system 的多条 GSA 逐条输出，snapshot 只保留同键最新一条。时间戳须使用同一时基。未接入十进制 800～814 的另一套 CAN 格式。
+
+INSPVATZCB 按《SV200-INS 数据接口协议》表 6-6、6-7 的小端布局解析。固件消息 ID 和 CRC 参数待实测。默认尝试整包或载荷的两种 CRC32，失败计 bad_crc。可用 --msg-id 限定 ID。--allow-unverified 仅用于分析疑似报文，UNVERIFIED 不入快照。勿将诊断输出直接用于控制。
+
 ## 车载服务与 PC 调试台（新工程）
 
 先看 [开发交接与运行指南](docs/HANDOFF.md)。当前版本提供只读底盘反馈和内存模拟动作，不会向 CAN 发帧。现有 Python 原型保留独立运行。
