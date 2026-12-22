@@ -6,10 +6,13 @@
 
 | 命令 | params / 结果 |
 |---|---|
-| system.get_status、chassis.get_status | 空参，分别返回系统和只读 CAN 快照 |
+| system.get_status、chassis.get_status、sv200.get_status | 空参，分别返回系统、底盘快照、SV200 快照。系统快照含 can/chassis_valid/can_error、sv200(not_configured/waiting/online/stale/error)/sv200_valid/sv200_can/sv200_error；底盘快照含 channel/bound/error/rx/invalid/valid 与 body/steer/四轮/front/rear/io 及其 valid/age_ms；SV200 快照含 channel/bound/error/rx/invalid/valid/age_ms/buffer_bytes/stats 与 rmc/gga/gsa/gsv/inspvaxa/ins 及各自 valid/age_ms |
 | system.echo | text 为最多 256 个 UTF-16 代码单元的字符串，原样返回 |
-| system.list_commands、system.list_topics、system.list_parameters | 空参，数据均在 data.items。主题提供 name、max_hz。命令提供 name、group、title、params、modes、available |
-| subscribe | topics 为 name、hz 对象数组。完整替换本连接订阅，空数组取消。整数频率为上限，非法请求保留旧配置。类型 3 含 topic、t_ms（服务启动以来的发布毫秒）、data |
+| system.list_commands、system.list_topics、system.list_parameters | 空参，数据均在 data.items。主题提供 name、max_hz。命令提供 name、group、title、params、modes、available、reason、requires_control |
+| subscribe | topics 为 name、hz 对象数组。完整替换本连接订阅，空数组取消。hz 必须为不超过 max_hz 的整数，非法请求保留旧配置。类型 3 含 topic、t_ms（服务启动以来的发布毫秒）、data |
+| device.get_status、device.state | 发现示例。前者空参返回 valid=false、reason=not_connected；后者为 5 Hz 主题，内容相同。当前可见主题为 system.status（5 Hz）、chassis.state（20 Hz）、demo.state（20 Hz）、device.state（5 Hz）、sv200.state（10 Hz，内容同 sv200.get_status） |
+| demo.preview | 发现示例。参数 distance 为 0～10 m 的 double（默认 1），profile 为 smooth/fast 枚举（默认 smooth），成功时原样回显参数 |
+| demo.calibrate | 发现示例。available=false、reason="未连接模拟标定设备"，执行返回 UNAVAILABLE |
 | demo.set_value、parameter.set | 前者 value 范围 ±100。后者 name 为 demo.scale，value 为 0.1～10，服务重启复位 |
 | START | steps 数组 1～64 项，仅 demo.set_value，duration_ms 为 100～600000，单步 0 表示持续。返回 data.action_id、data.refresh_ms |
 | UPDATE、KEEPALIVE、STOP、RELEASE | 都传 action_id。UPDATE 另传 args，仅单步可改。每 100 ms 续期，300 ms 未续期清零。两种停止均清零释放，事件类型 4 可能先于应答到达 |

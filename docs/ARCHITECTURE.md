@@ -21,7 +21,7 @@ flowchart TD
     Bus <--> Nav[SV200]
 ```
 
-车端采用 RK3588、Ubuntu 22.04、C++17、Qt 6、CMake。用 QCoreApplication 运行单进程无界面服务，通过 systemd 自启，启动或重启默认只监听。PC 优先用 Python/PyQt，保留未来 Qt C++ 客户端和命令行共用协议的能力。
+车端采用 RK3588、Ubuntu 22.04、C++17、Qt 6、CMake。用 QCoreApplication 运行单进程无界面服务，通过 systemd 自启，隔离联调网络中启动或重启默认监听所有网卡（`0.0.0.0:9527`），可用 `--bind 127.0.0.1` 限制为仅本机。PC 优先用 Python/PyQt，保留未来 Qt C++ 客户端和命令行共用协议的能力。
 
 ## 物理设备如何分工
 

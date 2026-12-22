@@ -18,6 +18,7 @@
 !/server/
 /server/*
 !/server/CMakeLists.txt
+!/server/config.example.json
 !/server/*.cpp
 !/server/*.h
 !/pc/

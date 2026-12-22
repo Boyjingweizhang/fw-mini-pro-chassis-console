@@ -6,8 +6,8 @@
 
 ## 第一阶段
 
-- [ ] **V0.1 服务与连接**。建立 CMake、Qt Core/Network 无界面服务、配置、日志、Python 测试客户端。构造同一组报文分别用 C++ 与 Python 编解码，测试中文长度、拆包、粘包、错误版本、超长帧和断线重连。通过条件为客户端连续查询状态，坏包不执行，重启后只监听。
-- [ ] **V0.2 注册与发现**。实现指令、主题、参数三个注册表和 PyQt 动态表单。增加一个模拟功能，仅更新服务端，重连验证新控件、单位、范围、默认值和禁用原因。绕过表单的越界请求由车端拒绝。
+- [x] **V0.1 服务与连接**。建立 CMake、Qt Core/Network 无界面服务、配置、日志、Python 测试客户端。构造同一组报文分别用 C++ 与 Python 编解码，测试中文长度、拆包、粘包、错误版本、超长帧和断线重连。通过条件为客户端连续查询状态，坏包不执行，重启后只监听。
+- [x] **V0.2 注册与发现**。实现指令、主题、参数三个注册表和 PyQt 动态表单。增加一个模拟功能，仅更新服务端，重连验证新控件、单位、范围、默认值和禁用原因。绕过表单的越界请求由车端拒绝。
 - [ ] **V0.3 只读底盘**。配置 SocketCAN 双通道，支持过滤和按需原始帧。回放日志并与 Python 解码逐字段对照。实体遥控下核对方向、轮角、轮速、计数、I/O、BCC 错误和反馈过期，服务不发运动帧。
 - [ ] **V0.4 运动与保护**。完成认证、独占控制、D1D0、D2D0、D7D0、单次诊断、持续控制、更新与停车。模拟后上台架，记录 50 Hz 实际间隔。验证第二客户端争用、实体接管、急停、防撞、充电、掉线、过期续期及进程退出。反馈未知不得报告已停，恢复后不自启动。
 - [ ] **V0.5 动作编排**。增加预转、S 型起停、定时动作、零速保持、释放、预设保存与逐步放行。复现直行、横移、倒行、反向横移的口字路线，记录切档时间、轮角偏差、停稳与闭合误差。中途停止后不得自动执行下一步。
@@ -21,6 +21,12 @@
 | 日期 | 版本 | 环境 | 结果与证据 | 下一步 |
 |---|---|---|---|---|
 | 2026-12-22 | 设计基线 | Python 原型审阅 | 已整理职责与接口，未验收新服务 | V0.1 状态查询往返 |
+| 2026-12-22 | 0.2.0（84bd41e） | RK3588 Ubuntu 22.04.5 aarch64，Qt 5.15.3，GCC 11.4，CMake 3.22.1 | `cmake -S server -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build build -j2` 编译链接成功、无警告；服务监听 127.0.0.1:9527；`python3 pc/check_server.py` PASS（成帧、回显、校验、互斥、续期过期、定时完成、清理）；`VEHICLE_TEST_HOST=127.0.0.1 python3 pc/test_console.py -v` 2/2 OK；vcan 模块不可用，未注入 can0 | 补齐 V0.1 配置/日志与异常帧回归 |
+| 2026-12-22 | 0.2.0（V0.1，基于 ddb3d53） | 同上 | 补 JSON 配置文件（bind/port/can/log，命令行覆盖，非法配置退出码 2）与带时间戳文件/标准错误日志；`pc/check_server.py` 扩展后 PASS：UTF-16 256/257 边界与 emoji 代理对、parameter.set 越界/回读、订阅率必须为整数、连续 10 次状态查询序号配对、非法 JSON 不断连且坏包不执行、截断帧断线后重连、错误 magic/version/type/encoding/零长度/超长帧均返回 BAD_HEADER 并断开；`test_console.py -v` 2/2 OK；`--port 9531` 覆盖配置并监听 127.0.0.1:9531；重启后仅监听 127.0.0.1:9527；日志文件记录启动、连接/断开、动作结束和坏帧 | 开始 V0.2 注册与发现验收 |
+| 2026-12-22 | 0.2.0（V0.2） | 同上 | 仅服务端新增发现示例：命令 `demo.preview`（double distance 0～10 m 默认 1、enum profile smooth/fast）、`device.get_status`、禁用命令 `demo.calibrate`（reason=未连接模拟标定设备）；新增 5 Hz 主题 `device.state`；命令描述补 reason=null、requires_control=false。`pc/check_server.py` PASS：描述字段完整、越界/缺参/非法枚举返回 INVALID_PARAM、禁用命令返回 UNAVAILABLE、device.state 订阅内容正确；`pc/test_console.py -v` 在真实服务与替身两种模式均 2/2 OK，离屏验证新增单位后缀、范围、默认值、枚举选项及禁用原因显示，重连后自动恢复 | 开始 V0.3 只读 SocketCAN 底盘监听 |
+| 2026-12-22 | 0.2.0（SV200 CAN 只读接入，V0.3/V0.6 部分） | RK3588 板载 `can0`（底盘，500 kbit/s）+ 板载 `can1`（SV200，500 kbit/s），Ubuntu 22.04.5，Qt 5.15.3 | `server/sv200.cpp` 新增 SV200 SocketCAN 只读模块：内核过滤标准帧 `0x123`，500 ms gap 字节流重组，NMEA ASCII XOR 与 INSPVATZCB CRC32 校验，解析 GGA/RMC/GSA/GSV/INSPVAXA 与 INSPVATZCB（六轴、GNSS/INS 状态、age_ms/valid）。新增 `--sv200-can`/配置 `sv200_can`、命令 `sv200.get_status`、10 Hz 主题 `sv200.state`；`system.get_status` 增加 sv200/sv200_valid/sv200_can/sv200_error；PC 默认订阅 `sv200.state` 2 Hz。固定向量测试 `ctest` 1/1 通过（真实 can1 抓取 RMC + INSPVATZCB 296 字节帧、CRC、过期、坏 CRC、gap reset）。实机验证：`chassis_valid=true`、gear=1、vx=vy=wz=0、四轮与 IO valid；SV200 `online`、rx 递增、invalid=0、RMC status=V、msg_id=4609/payload=270、acc_z≈0.9964、checksum=frame/init0-xor0，与 Python 脚本解析一致；`pc/check_server.py` PASS；`pc/test_console.py -v` 真实服务与替身均 2/2 OK；`can0`/`can1` TX 计数均为 0（只读）。V0.3 仍缺按需原始帧与实体遥控方向/轮角对照；V0.6 仍缺串口、设备查询、失锁重连验收 | 补齐 V0.3 原始帧诊断与固定 CAN 错误注入回归；再推进 V0.6 串口/设备查询 |
+| 2026-12-22 | 0.2.0（隔离网络默认监听调整） | RK3588 隔离局域网，PC 经 `192.168.1.101:9527` 连接 | 默认监听地址由 `127.0.0.1` 改为 `0.0.0.0`（`main.cpp` 默认值、`config.example.json` 及文档同步），仍可用 `--bind 127.0.0.1` 限制本机；编译无警告；默认启动后 `ss` 显示 `0.0.0.0:9527`，经 `192.168.1.101:9527` 查询 `system.get_status` 返回 `chassis_valid=true`、`sv200=online`；`pc/check_server.py` PASS；`pc/test_console.py -v` 真实服务与替身均 2/2 OK | 继续 V0.3 原始帧与错误注入回归 |
+| 2026-12-22 | 0.2.0（PC 客户端绕过系统代理） | 同上 | PC 端日志 "The proxy type is invalid for this operation"：在 `pc/wire.py` 对 QTcpSocket 显式设置 `QNetworkProxy.NoProxy`，避免 Windows 系统代理拦截局域网 TCP；真实服务与替身 `test_console.py -v` 均 2/2 OK | PC 端更新 `pc/wire.py` 后重连验证 |
 
 ## 后续方向
 

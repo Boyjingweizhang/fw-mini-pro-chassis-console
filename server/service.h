@@ -16,6 +16,28 @@ struct Chassis {
     ~Chassis();
 };
 
+struct Sv200 {
+    struct Event { qint64 at = 0; Json data; };
+    struct GsvGroup {
+        QMap<int, Array> pages;
+        int parts = 0, visible = 0;
+    };
+    QString channel, error;
+    int fd = -1;
+    quint64 received = 0, invalid = 0;
+    qint64 lastFeedMs = -1, lastValidMs = -1;
+    QByteArray input;
+    QMap<QString, Event> latest;
+    QMap<QString, quint64> counters;
+    QMap<QString, GsvGroup> gsvGroups;
+    void openBus(const QString &name);
+    void poll(qint64 now);
+    void feed(const QByteArray &data, qint64 now);
+    Json state(qint64 now) const;
+    QString summary(qint64 now) const;
+    ~Sv200();
+};
+
 class Session;
 struct Command {
     Json description;
@@ -28,6 +50,7 @@ struct Topic {
 struct Service {
     QElapsedTimer clock;
     Chassis chassis;
+    Sv200 sv200;
     QMap<QString,Command> commands;
     QMap<QString,Topic> topics;
     QMap<QString,Json> parameters;

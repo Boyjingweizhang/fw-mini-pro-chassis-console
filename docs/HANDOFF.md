@@ -14,7 +14,15 @@ cmake --build build -j2
 ./build/vehicle_server
 ```
 
-服务默认 127.0.0.1:9527。另开工控机终端，在同一仓库执行以下命令。测试会更改内存模拟值，请使用独立测试实例，不要同时让其他客户端运行动作。
+服务默认监听 `0.0.0.0:9527`（隔离联调网络，PC 可直接连接工控机 IP；需要限制本机访问时用 `--bind 127.0.0.1`）。另开工控机终端，在同一仓库执行以下命令。测试会更改内存模拟值，请使用独立测试实例，不要同时让其他客户端运行动作。
+
+可选 JSON 配置文件支持 `bind`、`port`、`can`、`sv200_can`、`log` 五个键，命令行显式传入的 `--bind/--port/--can/--sv200-can/--log` 优先。`can` 为底盘反馈接口，`sv200_can` 为 SV200 接口，两者均只读且可独立留空。格式错误或取值非法时进程以退出码 2 拒绝启动。不指定 `--log` 时日志写到标准错误；指定后同时追加到文件（含时间戳、级别、客户端连接/断开、动作结束和坏帧原因）。示例：
+
+```bash
+cp server/config.example.json local_config.json   # 根目录新文件已被 .gitignore 忽略
+./build/vehicle_server --config local_config.json --log /tmp/vehicle_server.log
+./build/vehicle_server --can can0 --sv200-can can1 --log /tmp/vehicle_server.log
+```
 
 ```bash
 python3 pc/check_server.py
@@ -25,7 +33,7 @@ VEHICLE_TEST_HOST=127.0.0.1 python3 pc/test_console.py -v
 
 ### PC 连接
 
-当前服务没有认证与加密。推荐保留回环监听，通过 SSH 转发。把下面主机名换成工控机 IP，窗口保持运行。仅在隔离联调网络才考虑用 --bind 指定工控机网卡地址，切勿对公网开放。
+当前服务没有认证与加密，默认 `0.0.0.0:9527` 仅适用于隔离联调网络，切勿对公网开放。若需跨非隔离网络使用，启动时加 `--bind 127.0.0.1` 保留回环监听并通过 SSH 转发。把下面主机名换成工控机 IP，窗口保持运行。
 
 ```powershell
 ssh -N -L 127.0.0.1:19527:127.0.0.1:9527 linaro@RK3588_IP
@@ -69,14 +77,25 @@ done
 
 停止注入后，车体和 I/O 超过 150 ms 应变为无效，不能解释成速度为零。把虚拟车体帧最后一个字节改为 7F，检查 invalid 增加。150 ms 是原型观测门限，age_ms 从软件读帧算起，未引入内核采集时间。
 
-实车只读阶段先确认接口名、UP、实际比特率和错误计数，再启动服务。程序不会重配接口，当前只打开一个通道。检查 chassis.state 和 chassis.get_status，对照独立 candump。若接口启动失败，修复接口后重启进程。
+实车只读阶段先确认接口名、UP、实际比特率和错误计数，再启动服务。程序不会重配接口，会为底盘和 SV200 各打开一个只读 SocketCAN 通道（`--can` 与 `--sv200-can`，也可同时指向同一通道）。检查 chassis.state、chassis.get_status、sv200.state、sv200.get_status，对照独立 candump。若接口启动失败，修复接口后重启进程。
 
 ```bash
 ip -details -statistics link show can0
-./build/vehicle_server --can can0
+ip -details -statistics link show can1
+./build/vehicle_server --can can0 --sv200-can can1
 ```
 
-valid 仅表示近期收到合法车体及 I/O 反馈，不能代表可行驶。各轮和前后轴另外检查各自有效性。当前不含 SV200、CAN 写入或任何实车运动功能。
+- 底盘通道：过滤扩展帧反馈 ID（D1/D2/D6～DA/DC/DD），校验 BCC、DLC 和 150 ms 时效，输出 body、steer、四轮、前后轴和 io。
+- SV200 通道：内核过滤标准帧 `0x123`（默认 500 kbit/s），按 500 ms gap 重组字节流，解析 NMEA ASCII（XOR 校验，GGA/RMC/GSA/GSV/INSPVAXA）和二进制 INSPVATZCB（CRC32 校验）。输出 rmc、gga、gsa、gsv、inspvaxa 和 ins（含六轴、GNSS/INS 状态、有效性与 age_ms），由 `sv200.state` 主题（默认 10 Hz）和 `sv200.get_status` 命令提供；`system.get_status` 增加 sv200、sv200_valid、sv200_can、sv200_error。任一段超过 2 s 未更新时对应 valid=false。当前不含 SV200 串口、原始帧导出、设备配置、CAN 写入或任何实车运动功能。
+
+独立的 SV200 监测脚本（只接收，不发送 CAN 帧）：
+
+```bash
+python3 pc/sv200_can.py --interface socketcan --channel can1 --seconds 10
+python3 pc/sv200_monitor.py --channel can1 --seconds 10   # 每秒摘要，接口掉线自动重连
+```
+
+valid 仅表示近期收到合法车体及 I/O 反馈或 SV200 报文，不能代表可行驶或已定位。各轮和前后轴另外检查各自有效性；GNSS 未定位时 RMC status=V、GSV visible=0、INS 坐标为零属于正常现象。
 
 ## 4. 给接手开发者的任务书
 
@@ -87,8 +106,10 @@ valid 仅表示近期收到合法车体及 I/O 反馈，不能代表可行驶。
 | server/main.cpp | 启动、命令行配置、监听与只读采集定时器 |
 | server/service.h、modules.cpp | 服务共享状态、注册描述、一次性命令、模拟动作 |
 | server/session.cpp | 每连接分帧、参数验证、订阅与事件调度 |
-| server/chassis.cpp | Linux SocketCAN 只读收帧、BCC 和物理量换算 |
+| server/chassis.cpp | Linux SocketCAN 底盘只读收帧、BCC 和物理量换算 |
+| server/sv200.cpp、sv200_tests.cpp | SV200 SocketCAN 只读收帧、字节流重组、NMEA/INSPVATZCB 解析与固定向量测试 |
 | pc/wire.py | v1 编解码、请求配对、连接异常和积压处理 |
+| pc/sv200_can.py、sv200_monitor.py | SV200 独立只读监测脚本与掉线重连监控 |
 | pc/console.py | 动态表单、订阅、动作、预设与导出 |
 | pc/test_console.py、check_server.py | PC 替身回归和真实服务验收 |
 

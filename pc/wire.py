@@ -38,7 +38,7 @@ class Link(C.QObject):
     def __init__(self):
         super().__init__()
         self.sock = N.QTcpSocket(self)
-        # The vehicle endpoint is a direct TCP peer on the LAN or a local tunnel.
+        # LAN debugging must not be affected by Windows/system HTTP proxies.
         self.sock.setProxy(N.QNetworkProxy(N.QNetworkProxy.NoProxy))
         self.sock.setReadBufferSize(MAX_BODY + HEADER.size)
         self.buf = bytearray()

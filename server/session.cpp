@@ -6,7 +6,9 @@ Session::Session(Service &s, QTcpSocket *p) : QObject(p->parent()), service(s), 
     p->setReadBufferSize(MaxBody+16);
     lastRead = s.clock.elapsed();
     connect(p,&QTcpSocket::readyRead,this,&Session::read);
+    qInfo() << "client connected" << p->peerAddress().toString() << p->peerPort();
     connect(p,&QTcpSocket::disconnected,this,[this]{
+        qInfo() << "client disconnected";
         timer.stop();
         finish("disconnected");
         deleteLater();
@@ -39,6 +41,7 @@ void Session::read() {
         const auto len = qFromBigEndian<quint32>(h+12);
         if (qFromBigEndian<quint32>(h)!=0x56430101 ||
             qFromBigEndian<quint32>(h+4)!=0x01000000 || len>MaxBody || !len) {
+            qWarning() << "bad frame header, seq" << seq << "length" << len;
             send(7,seq,fail("BAD_HEADER"));
             socket->disconnectFromHost();
             return;
@@ -85,8 +88,10 @@ Json Session::execute(const Json &request) {
         for (auto item : list.toArray()) {
             auto o = item.toObject();
             auto topic = o.value("name").toString();
-            int hz = o.value("hz").toInt();
-            if (hz<1 || hz>service.topics.value(topic).maxHz || next.contains(topic))
+            const auto hzValue = o.value("hz");
+            const int hz = hzValue.toInt();
+            if (!hzValue.isDouble() || hzValue.toDouble() != double(hz)
+                || hz<1 || hz>service.topics.value(topic).maxHz || next.contains(topic))
                 return fail("INVALID_TOPIC_OR_RATE");
             next.insert(topic,Subscription{(1000+hz-1)/hz,0});
         }

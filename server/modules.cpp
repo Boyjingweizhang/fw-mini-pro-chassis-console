@@ -4,16 +4,21 @@ void Service::add(QString name, QString title, Array fields,
                   std::function<Json(Session &, const Json &)> run) {
     if (commands.contains(name)) qFatal("Duplicate command");
     Json spec{{"name",name},{"title",title},{"params",fields},{"available",true},
+              {"reason",QJsonValue()},{"requires_control",false},
               {"group",name.section('.',0,0)},{"modes",Array{"once"}}};
     commands.insert(name,Command{spec,run});
 }
 
 Json Service::status() const {
-    auto state = chassis.state(clock.elapsed());
-    return {{"version","0.2.0"},{"mode","monitor"},{"uptime_ms",double(clock.elapsed())},
+    const qint64 now = clock.elapsed();
+    auto state = chassis.state(now);
+    const auto svState = sv200.state(now);
+    return {{"version","0.2.0"},{"mode","monitor"},{"uptime_ms",double(now)},
             {"host",QSysInfo::machineHostName()},{"arch",QSysInfo::currentCpuArchitecture()},
             {"can_tx",false},{"chassis_valid",state.value("valid")},
-            {"can",chassis.channel},{"can_error",chassis.error},{"sv200","not_implemented"},
+            {"can",chassis.channel},{"can_error",chassis.error},
+            {"sv200",sv200.summary(now)},{"sv200_valid",svState.value("valid")},
+            {"sv200_can",sv200.channel},{"sv200_error",sv200.error},
             {"demo_action",demoOwner}};
 }
 
@@ -23,6 +28,12 @@ Service::Service() {
     topics.insert("chassis.state",Topic{20,[this]{return chassis.state(clock.elapsed());}});
     topics.insert("demo.state",Topic{20,[this]{
         return Json{{"value",value},{"scaled",value*scale},{"action_id",demoOwner}};
+    }});
+    topics.insert("device.state",Topic{5,[]{
+        return Json{{"valid",false},{"reason","not_connected"}};
+    }});
+    topics.insert("sv200.state",Topic{10,[this]{
+        return sv200.state(clock.elapsed());
     }});
     Json field{{"name","value"},{"title","模拟值"},{"type","double"},
                {"min",-100},{"max",100},{"default",1}};
@@ -35,6 +46,9 @@ Service::Service() {
     add("chassis.get_status","底盘快照",{},[this](Session&,Json){
         return ok(chassis.state(clock.elapsed()));
     });
+    add("sv200.get_status","SV200 快照",{},[this](Session&,Json){
+        return ok(sv200.state(clock.elapsed()));
+    });
     add("demo.set_value","模拟量写入",Array{field},[this](Session&,Json a){
         if (!demoOwner.isEmpty()) return fail("BUSY");
         value = a.value("value").toDouble();
@@ -45,6 +59,22 @@ Service::Service() {
     desc["refresh_ms"] = 100;
     desc["timeout_ms"] = 300;
     desc["allow_update"] = true;
+
+    // Discovery example: unit, range, default, enum options and a disabled command with reason.
+    const Json distanceField{{"name","distance"},{"title","模拟距离"},{"type","double"},
+                             {"unit","m"},{"min",0},{"max",10},{"default",1}};
+    const Json profileField{{"name","profile"},{"title","模拟模式"},{"type","enum"},
+                            {"options",Array{"smooth","fast"}},{"default","smooth"}};
+    add("demo.preview","模拟参数预览",Array{distanceField,profileField},
+        [](Session&,Json a){return ok(a);});
+    add("device.get_status","设备状态",{},[](Session&,Json){
+        return ok({{"valid",false},{"reason","not_connected"}});
+    });
+    add("demo.calibrate","模拟标定",{},[](Session&,Json){
+        return ok({{"calibrated",true}});
+    });
+    commands["demo.calibrate"].description["available"] = false;
+    commands["demo.calibrate"].description["reason"] = "未连接模拟标定设备";
 
     add("system.list_parameters","参数表",{},[this](Session&,Json){
         Array items;
@@ -80,6 +110,7 @@ void Session::startStep() {
 }
 void Session::finish(const QString &reason) {
     if (action.isEmpty()) return;
+    qInfo() << "action finished:" << action << reason;
     const auto old = action;
     service.value = 0;
     service.demoOwner.clear();
