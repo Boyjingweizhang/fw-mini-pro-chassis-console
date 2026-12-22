@@ -16,9 +16,12 @@ struct Chassis {
     QMap<QString, QPair<qint64, Json>> samples;
     void openBus(const QString &name);
     void poll(qint64 now);
+    void ingestFrame(quint32 canId, const QByteArray &data, qint64 now);
     bool sendFrame(quint32 canId, const QByteArray &data);
     Json state(qint64 now) const;
     ~Chassis();
+private:
+    void ingestFrameLocked(quint32 canId, const QByteArray &data, qint64 now);
 };
 
 struct Sv200 {

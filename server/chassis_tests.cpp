@@ -97,6 +97,54 @@ static void testCodec() {
           == encodeCanCommand(bodyCommand(6, 0.5, -25, 0), 0));
 }
 
+static void testAuxiliaryFeedback() {
+    Chassis c;
+    c.ingestFrame(0x18C4E1EF, QByteArray::fromHex("4d0a92ff680690d4"), 1000);
+    c.ingestFrame(0x18C4E2EF, QByteArray::fromHex("550000e00bbe9090"), 1000);
+    c.ingestFrame(0x18C4E3EF, QByteArray::fromHex("000000000000f0f0"), 1000);
+    c.ingestFrame(0x18C4E4EF, QByteArray::fromHex("fa3f011470fff0af"), 1000);
+    c.ingestFrame(0x18C4EAEF, QByteArray::fromHex("000000000000e0e0"), 1000);
+    Json s = c.state(1010);
+    const Json batt = s.value("battery").toObject();
+    CHECK(batt.value("valid").toBool());
+    CHECK(std::abs(batt.value("voltage_v").toDouble() - 26.37) < 1e-6);
+    CHECK(std::abs(batt.value("current_a").toDouble() + 1.10) < 1e-6);
+    CHECK(std::abs(batt.value("remaining_ah").toDouble() - 16.40) < 1e-6);
+    CHECK(batt.value("counter").toInt() == 9);
+    const Json flags = s.value("battery_flags").toObject();
+    CHECK(flags.value("valid").toBool());
+    CHECK(flags.value("soc_percent").toInt() == 85);
+    CHECK(std::abs(flags.value("max_temp_c").toDouble() - 19.0) < 1e-6);
+    CHECK(std::abs(flags.value("min_temp_c").toDouble() - 19.0) < 1e-6);
+    CHECK(!flags.value("charging").toBool());
+    CHECK(!flags.value("cell_overvoltage_protection").toBool());
+    const Json drive = s.value("drive_motor_current").toObject();
+    CHECK(drive.value("valid").toBool());
+    CHECK(drive.value("left_front_a").toDouble() == 0);
+    const Json steer = s.value("steer_motor_current").toObject();
+    CHECK(steer.value("valid").toBool());
+    CHECK(std::abs(steer.value("left_front_a").toDouble() + 0.6) < 1e-6);
+    CHECK(std::abs(steer.value("left_rear_a").toDouble() - 1.9) < 1e-6);
+    CHECK(std::abs(steer.value("right_front_a").toDouble() - 2.0) < 1e-6);
+    CHECK(std::abs(steer.value("right_rear_a").toDouble() + 0.9) < 1e-6);
+    CHECK(!steer.value("left_front_stall").toBool());
+    const Json fault = s.value("fault").toObject();
+    CHECK(fault.value("valid").toBool());
+    CHECK(fault.value("level").toInt() == 0);
+    CHECK(fault.value("component").toInt() == 0);
+    CHECK(fault.value("code").toInt() == 0);
+    CHECK(s.value("valid").toBool() == false);
+
+    // Bad BCC drops the affected sample instead of exposing stale/corrupt values.
+    c.ingestFrame(0x18C4E1EF, QByteArray::fromHex("4d0a92ff68069000"), 1020);
+    s = c.state(1030);
+    CHECK(!s.contains("battery"));
+    CHECK(s.value("invalid").toInt() == 1);
+    // A frame older than 150 ms is marked invalid but remains available with its age.
+    s = c.state(1200);
+    CHECK(!s.value("battery_flags").toObject().value("valid").toBool());
+}
+
 static void testDisabled() {
     Fake f;
     QElapsedTimer clock;
@@ -412,6 +460,7 @@ static void testJobs() {
 
 int main() {
     testCodec();
+    testAuxiliaryFeedback();
     testDisabled();
     testValidationAndSafety();
     testVelocitySafetyAndLease();
