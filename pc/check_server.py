@@ -119,6 +119,30 @@ def main(addr):
         first.sendall(request(52,"subscribe",topics=[]))
         receive(first,2,52)
 
+        # Chassis and SV200 snapshots are available regardless of whether CAN is configured.
+        first.sendall(request(60,"system.list_commands")+request(61,"system.list_topics"))
+        commands = {x["name"]:x for x in receive(first,2,60)["items"]}
+        topics = {x["name"]:x for x in receive(first,2,61)["items"]}
+        assert "chassis.get_status" in commands and "sv200.get_status" in commands
+        assert topics["sv200.state"]["max_hz"]==10
+        first.sendall(request(62,"chassis.get_status"))
+        chassis = receive(first,2,62)
+        for key in ("channel","bound","error","rx","invalid","valid"):
+            assert key in chassis, key
+        first.sendall(request(63,"sv200.get_status"))
+        sv200 = receive(first,2,63)
+        for key in ("channel","bound","error","rx","invalid","valid","stats"):
+            assert key in sv200, key
+        assert isinstance(sv200["stats"],dict)
+        first.sendall(request(64,"subscribe",topics=[dict(name="sv200.state",hz=10)]))
+        receive(first,2,64)
+        sample = receive(first,3)
+        while sample["topic"]!="sv200.state":
+            sample = receive(first,3)
+        assert "valid" in sample["data"] and "stats" in sample["data"]
+        first.sendall(request(65,"subscribe",topics=[]))
+        receive(first,2,65)
+
         # Subscription rates must be integers within advertised limits.
         first.sendall(request(40,"subscribe",topics=[dict(name="demo.state",hz=1.5)]))
         assert receive(first,7,40)["error"]=="INVALID_TOPIC_OR_RATE"

@@ -12,7 +12,7 @@ cmake --build build -j2
 ./build/vehicle_server
 ```
 
-第二个终端运行 `python3 pc/check_server.py`。Windows 安装 PyQt5 后运行 `python pc/console.py`。远程连接见指南的 SSH 转发示例。
+接入实车只读通道时运行 `./build/vehicle_server --can can0 --sv200-can can1`（`sv200_can` 也可写入 JSON 配置）。第二个终端运行 `python3 pc/check_server.py`。Windows 安装 PyQt5 后运行 `python pc/console.py`。远程连接见指南的 SSH 转发示例。SV200 独立只读监测见 `pc/sv200_can.py` 与 `pc/sv200_monitor.py`。
 
 ## 原 Python 验证工具
 

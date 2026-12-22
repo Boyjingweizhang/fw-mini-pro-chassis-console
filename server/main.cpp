@@ -31,7 +31,8 @@ int main(int argc, char **argv) {
     cli.addOption({"config", "JSON configuration file", "file"});
     cli.addOption({"bind", "Listen IP (overrides config)", "ip", "127.0.0.1"});
     cli.addOption({"port", "TCP port (overrides config)", "port", "9527"});
-    cli.addOption({"can", "Optional read-only SocketCAN interface (overrides config)", "name"});
+    cli.addOption({"can", "Optional read-only chassis SocketCAN interface (overrides config)", "name"});
+    cli.addOption({"sv200-can", "Optional read-only SV200 SocketCAN interface (overrides config)", "name"});
     cli.addOption({"log", "Log file path, stderr is always written", "file"});
     cli.process(app);
 
@@ -57,7 +58,7 @@ int main(int argc, char **argv) {
     QString configError;
     QString bind = "127.0.0.1";
     int port = 9527;
-    QString canInterface, logPath;
+    QString canInterface, sv200Interface, logPath;
     auto readString = [&](const char *key, QString &target) {
         if (!config.contains(key)) return;
         if (!config.value(key).isString()) {
@@ -68,6 +69,7 @@ int main(int argc, char **argv) {
     };
     readString("bind", bind);
     readString("can", canInterface);
+    readString("sv200_can", sv200Interface);
     readString("log", logPath);
     if (config.contains("port")) {
         const auto value = config.value("port");
@@ -84,6 +86,7 @@ int main(int argc, char **argv) {
         if (!ok) configError = "invalid --port value";
     }
     if (cli.isSet("can")) canInterface = cli.value("can");
+    if (cli.isSet("sv200-can")) sv200Interface = cli.value("sv200-can");
     if (cli.isSet("log")) logPath = cli.value("log");
     if (!configError.isEmpty()) {
         qCritical().noquote() << configError;
@@ -109,9 +112,19 @@ int main(int argc, char **argv) {
     QTimer canTimer;
     if (!canInterface.isEmpty()) {
         service.chassis.openBus(canInterface);
-        if (service.chassis.fd < 0) qWarning() << "CAN open failed:" << service.chassis.error;
+        if (service.chassis.fd < 0)
+            qWarning() << "chassis CAN open failed:" << canInterface << service.chassis.error;
+    }
+    if (!sv200Interface.isEmpty()) {
+        service.sv200.openBus(sv200Interface);
+        if (service.sv200.fd < 0)
+            qWarning() << "SV200 CAN open failed:" << sv200Interface << service.sv200.error;
+    }
+    if (!canInterface.isEmpty() || !sv200Interface.isEmpty()) {
         QObject::connect(&canTimer, &QTimer::timeout, [&] {
-            service.chassis.poll(service.clock.elapsed());
+            const qint64 now = service.clock.elapsed();
+            service.chassis.poll(now);
+            service.sv200.poll(now);
         });
         canTimer.start(5);
     }
@@ -132,6 +145,7 @@ int main(int argc, char **argv) {
     qInfo() << "vehicle_server" << QCoreApplication::applicationVersion()
             << "| monitor only |" << host.toString() << port
             << "| can" << (canInterface.isEmpty() ? QString("(none)") : canInterface)
+            << "| sv200_can" << (sv200Interface.isEmpty() ? QString("(none)") : sv200Interface)
             << "| config" << (configPath.isEmpty() ? QString("(none)") : configPath);
     return app.exec();
 }

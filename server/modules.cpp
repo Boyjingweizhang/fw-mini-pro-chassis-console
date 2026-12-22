@@ -10,11 +10,15 @@ void Service::add(QString name, QString title, Array fields,
 }
 
 Json Service::status() const {
-    auto state = chassis.state(clock.elapsed());
-    return {{"version","0.2.0"},{"mode","monitor"},{"uptime_ms",double(clock.elapsed())},
+    const qint64 now = clock.elapsed();
+    auto state = chassis.state(now);
+    const auto svState = sv200.state(now);
+    return {{"version","0.2.0"},{"mode","monitor"},{"uptime_ms",double(now)},
             {"host",QSysInfo::machineHostName()},{"arch",QSysInfo::currentCpuArchitecture()},
             {"can_tx",false},{"chassis_valid",state.value("valid")},
-            {"can",chassis.channel},{"can_error",chassis.error},{"sv200","not_implemented"},
+            {"can",chassis.channel},{"can_error",chassis.error},
+            {"sv200",sv200.summary(now)},{"sv200_valid",svState.value("valid")},
+            {"sv200_can",sv200.channel},{"sv200_error",sv200.error},
             {"demo_action",demoOwner}};
 }
 
@@ -28,6 +32,9 @@ Service::Service() {
     topics.insert("device.state",Topic{5,[]{
         return Json{{"valid",false},{"reason","not_connected"}};
     }});
+    topics.insert("sv200.state",Topic{10,[this]{
+        return sv200.state(clock.elapsed());
+    }});
     Json field{{"name","value"},{"title","模拟值"},{"type","double"},
                {"min",-100},{"max",100},{"default",1}};
     Json param{{"name","demo.scale"},{"title","模拟倍率"},{"type","double"},
@@ -38,6 +45,9 @@ Service::Service() {
         {"type","string"},{"default","你好，RK3588"}}},[](Session&,Json a){return ok(a);});
     add("chassis.get_status","底盘快照",{},[this](Session&,Json){
         return ok(chassis.state(clock.elapsed()));
+    });
+    add("sv200.get_status","SV200 快照",{},[this](Session&,Json){
+        return ok(sv200.state(clock.elapsed()));
     });
     add("demo.set_value","模拟量写入",Array{field},[this](Session&,Json a){
         if (!demoOwner.isEmpty()) return fail("BUSY");

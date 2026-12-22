@@ -101,6 +101,8 @@ class Tests(unittest.TestCase):
 
         w.connect_btn.click()
         until(lambda: w.param_form.rowCount() and "demo.state.value" in w.nodes)
+        if "sv200.state" in w.topics:
+            until(lambda: any(name.startswith("sv200.state.") for name in w.nodes))
         select("system.echo")
         w.form.itemAt(0,1).widget().setText("测试 TCP")
         w.run.click()
