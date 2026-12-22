@@ -32,7 +32,14 @@ class Fixture(socketserver.BaseRequestHandler):
                             dict(name="demo.set_value", title="设置", modes=["once","continuous","timed"],
                                  available=True, params=[field], allow_update=True),
                             dict(name="system.echo", title="回显", available=True, modes=["once"],
-                                 params=[dict(name="text",type="string",default="你好")])]),
+                                 params=[dict(name="text",type="string",default="你好")]),
+                            dict(name="demo.preview", title="模拟参数预览", available=True, modes=["once"],
+                                 params=[dict(name="distance",title="模拟距离",type="double",unit="m",
+                                              min=0,max=10,default=1),
+                                         dict(name="profile",title="模拟模式",type="enum",
+                                              options=["smooth","fast"],default="smooth")]),
+                            dict(name="demo.calibrate", title="模拟标定", available=False,
+                                 reason="未连接模拟标定设备", modes=["once"], params=[])]),
                         "system.list_topics": dict(items=[dict(name="demo.state",max_hz=20)]),
                         "system.list_parameters": dict(items=[dict(field,name="demo.scale",writable=True,
                                                                     value=getattr(self,"scale",1))]),
@@ -98,6 +105,18 @@ class Tests(unittest.TestCase):
         w.form.itemAt(0,1).widget().setText("测试 TCP")
         w.run.click()
         until(lambda:any(c=="system.echo" and o["data"]["text"]=="测试 TCP" for c,o in replies))
+        select("demo.preview")
+        distance = w.form.itemAt(0,1).widget()
+        profile = w.form.itemAt(1,1).widget()
+        self.assertIsInstance(distance, W.QDoubleSpinBox)
+        self.assertEqual(distance.suffix(), " m")
+        self.assertEqual((distance.minimum(), distance.maximum(), distance.value()), (0, 10, 1))
+        self.assertIsInstance(profile, W.QComboBox)
+        self.assertEqual([profile.itemText(i) for i in range(profile.count())], ["smooth", "fast"])
+        select("demo.calibrate")
+        self.assertFalse(w.run.isEnabled())
+        self.assertIn("未连接模拟标定设备",
+                      [x.text() for x in w.form.parentWidget().findChildren(W.QLabel)])
         w.param_form.itemAt(0,1).layout().itemAt(0).widget().setValue(2.5)
         w.param_form.itemAt(0,1).layout().itemAt(1).widget().click()
         until(lambda:any(c=="system.list_parameters" and o["data"]["items"][0]["value"]==2.5

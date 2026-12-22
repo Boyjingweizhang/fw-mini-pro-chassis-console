@@ -83,6 +83,42 @@ def main(addr):
         assert receive(first,7,38)["error"]=="INVALID_PARAM"
         assert receive(first,7,39)["error"]=="INVALID_PARAM"
 
+        # Dynamic discovery: new command fields, units, disabled reason and topic.
+        first.sendall(request(43,"system.list_commands")
+                      +request(44,"system.list_topics"))
+        commands = {x["name"]:x for x in receive(first,2,43)["items"]}
+        topics = {x["name"]:x for x in receive(first,2,44)["items"]}
+        preview = commands["demo.preview"]
+        fields = {x["name"]:x for x in preview["params"]}
+        assert preview["available"] is True and preview["reason"] is None
+        assert fields["distance"]["unit"]=="m" and fields["distance"]["min"]==0
+        assert fields["distance"]["max"]==10 and fields["distance"]["default"]==1
+        assert fields["profile"]["options"]==["smooth","fast"]
+        assert commands["demo.calibrate"]["available"] is False
+        assert commands["demo.calibrate"]["reason"]=="未连接模拟标定设备"
+        assert topics["device.state"]["max_hz"]==5
+
+        first.sendall(request(45,"demo.preview",distance=2.5,profile="fast"))
+        assert receive(first,2,45)=={"distance":2.5,"profile":"fast"}
+        first.sendall(request(46,"demo.preview",distance=10.1,profile="fast")
+                      +request(47,"demo.preview",distance=2,profile="other")
+                      +request(48,"demo.preview",distance=2)
+                      +request(49,"demo.calibrate"))
+        assert receive(first,7,46)["error"]=="INVALID_PARAM"
+        assert receive(first,7,47)["error"]=="INVALID_PARAM"
+        assert receive(first,7,48)["error"]=="INVALID_PARAM"
+        assert receive(first,7,49)["error"]=="UNAVAILABLE"
+        first.sendall(request(50,"device.get_status"))
+        assert receive(first,2,50)=={"valid":False,"reason":"not_connected"}
+        first.sendall(request(51,"subscribe",topics=[dict(name="device.state",hz=5)]))
+        receive(first,2,51)
+        sample = receive(first,3)
+        while sample["topic"]!="device.state":
+            sample = receive(first,3)
+        assert sample["data"]=={"valid":False,"reason":"not_connected"}
+        first.sendall(request(52,"subscribe",topics=[]))
+        receive(first,2,52)
+
         # Subscription rates must be integers within advertised limits.
         first.sendall(request(40,"subscribe",topics=[dict(name="demo.state",hz=1.5)]))
         assert receive(first,7,40)["error"]=="INVALID_TOPIC_OR_RATE"
