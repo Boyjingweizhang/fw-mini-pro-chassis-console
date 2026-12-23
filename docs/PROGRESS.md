@@ -51,6 +51,7 @@
 
 | 日期 | 提交 | 阶段/编号 | 结果摘要 | 验证证据 | 状态 | 剩余问题/下一步 |
 |---|---|---|---|---|---|---|
+| 2026-12-23 | `5285bf6`（验证） | V0.4 / P-003 | 重复实车绕中心逆时针旋转 180°：`wz=+10 °/s`，SV200 yaw 闭环 STOP | 运行约 20.2 s；累计 yaw 变化约 -180.18°，CAN TX 1088 帧、errors=0、最大间隔 21 ms；`motion.finished reason=stopped`，停车后速度 0、档位回 01；systemd 仍只读 | 已完成（约 180.2°） | 继续重复性/台架验收 |
 | 2026-12-23 | `5285bf6`（验证） | V0.4 / P-003 | 实车绕中心逆时针旋转 180°：`wz=+10 °/s`，按 SV200 yaw 累计约 179° 闭环发送 STOP | 运行约 20.2 s；SV200 yaw 从 169.52° 到 -9.93°（变化约 -179.45°）；CAN TX 1073 帧、errors=0、最大间隔 23 ms；`motion.finished reason=stopped`，停车后速度 0、档位回 01；systemd 仍只读 | 已完成（约 179.5°） | 继续台架重复性验收；可按需要微调停止阈值 |
 | 2026-12-23 | `5285bf6` | V0.4 / P-003 | 修正 4T4D 原地旋转控制：`wz_dps≠0` 时不要求轮角保持 0°；实车发送 `wz=+10 °/s` 约 3 s 并 STOP | `ctest` 2/2 通过（含原地旋转固定向量）；无实体遥控接管、无安全触发；CAN TX 219 帧、errors=0、最大间隔 21 ms；`motion.finished reason=stopped`，前后速度 0、档位回 01；SV200 yaw 变化约 -19.4° | 待台架/待标定 | 标定角速度与 SV200 yaw 方向/比例；精确 30° 需按 yaw 反馈闭环或调整时长 |
 | 2026-12-22 | `bdddc10` | V0.3 / AUX-3 | 服务端解析 E1/E2/E3/E4/EA：`battery`、`battery_flags`、`drive_motor_current`、`steer_motor_current`、`fault`；坏 BCC 移除样本并计入 invalid | `ctest` 2/2 通过；`pc/check_server.py` PASS；systemd 重启后实车查询电压约 26.37 V、SOC 85%、温度 19 ℃、无故障；`can0`/`can1` TX=0 | 已完成 | PC 总览页显示电池/故障；补 E8/E9 等其余反馈帧（按需） |
