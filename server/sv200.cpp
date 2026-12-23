@@ -68,6 +68,57 @@ QJsonValue jsonString(const QString &text) {
     return text.isEmpty() ? QJsonValue() : QJsonValue(text);
 }
 
+QString insModeText(int mode) {
+    switch (mode) {
+    case 0: return QStringLiteral("初始化");
+    case 1: return QStringLiteral("卫导/纯GNSS");
+    case 2: return QStringLiteral("组合导航");
+    case 3: return QStringLiteral("纯惯导");
+    default: return QStringLiteral("未知(%1)").arg(mode);
+    }
+}
+
+QString gnssModeText(int mode) {
+    switch (mode) {
+    case 0: return QStringLiteral("不定位不定向");
+    case 1: return QStringLiteral("单点定位定向");
+    case 2: return QStringLiteral("伪距差分");
+    case 3: return QStringLiteral("组合推算");
+    case 4: return QStringLiteral("RTK固定解");
+    case 5: return QStringLiteral("RTK浮点解");
+    case 6: return QStringLiteral("单点定位不定向");
+    case 7: return QStringLiteral("伪距差分不定向");
+    case 8: return QStringLiteral("RTK固定解不定向");
+    case 9: return QStringLiteral("RTK浮点解不定向");
+    default: return QStringLiteral("未知(%1)").arg(mode);
+    }
+}
+
+QString ggaQualityText(int quality) {
+    switch (quality) {
+    case 0: return QStringLiteral("无定位");
+    case 1: return QStringLiteral("单点定位");
+    case 2: return QStringLiteral("差分定位");
+    case 3: return QStringLiteral("PPS定位");
+    case 4: return QStringLiteral("RTK固定解");
+    case 5: return QStringLiteral("RTK浮点解");
+    case 6: return QStringLiteral("推算");
+    case 7: return QStringLiteral("手动定位");
+    case 8: return QStringLiteral("模拟定位");
+    default: return QStringLiteral("未知(%1)").arg(quality);
+    }
+}
+
+void addNavigationMode(Json &d, int status) {
+    const int insMode = status & 15;
+    const int gnssMode = (status >> 4) & 15;
+    d["ins_mode"] = insMode;
+    d["gnss_mode"] = gnssMode;
+    d["ins_mode_text"] = insModeText(insMode);
+    d["gnss_mode_text"] = gnssModeText(gnssMode);
+    d["has_nav"] = status != 0 && insMode >= 1 && insMode <= 3;
+}
+
 bool coordinate(const QString &text, const QString &hemi, QChar pos, QChar neg,
                 QJsonValue &out, bool &valid) {
     if (text.isEmpty() || (hemi != QString(pos) && hemi != QString(neg))) {
@@ -143,7 +194,10 @@ QJsonObject parseAscii(const QByteArray &body, bool &valid) {
         d["utc"] = jsonString(field(0));
         d["lat"] = lat;
         d["lon"] = lon;
-        d["quality"] = jsonInt(field(5), valid);
+        const QJsonValue quality = jsonInt(field(5), valid);
+        d["quality"] = quality;
+        d["quality_text"] = quality.isDouble() ? QJsonValue(ggaQualityText(quality.toInt()))
+                                               : QJsonValue();
         d["satellites"] = jsonInt(field(6), valid);
         d["hdop"] = jsonNumber(field(7), valid);
         d["altitude_m"] = jsonNumber(field(8), valid);
@@ -155,7 +209,11 @@ QJsonObject parseAscii(const QByteArray &body, bool &valid) {
         coordinate(field(2), field(3), 'N', 'S', lat, valid);
         coordinate(field(4), field(5), 'E', 'W', lon, valid);
         d["utc"] = jsonString(field(0));
-        d["status"] = jsonString(field(1));
+        const QString status = field(1);
+        d["status"] = jsonString(status);
+        if (status == "A") d["status_text"] = QStringLiteral("有效");
+        else if (status == "V") d["status_text"] = QStringLiteral("无效");
+        else d["status_text"] = QJsonValue();
         d["lat"] = lat;
         d["lon"] = lon;
         d["speed_knots"] = jsonNumber(field(6), valid);
@@ -188,12 +246,13 @@ QJsonObject parseAscii(const QByteArray &body, bool &valid) {
         }
         const QJsonValue status = d.value("status");
         if (status.isDouble()) {
-            const int v = status.toInt();
-            d["ins_mode"] = v & 15;
-            d["gnss_mode"] = (v >> 4) & 15;
+            addNavigationMode(d, status.toInt());
         } else {
             d["ins_mode"] = QJsonValue();
             d["gnss_mode"] = QJsonValue();
+            d["ins_mode_text"] = QJsonValue();
+            d["gnss_mode_text"] = QJsonValue();
+            d["has_nav"] = false;
         }
     }
     return d;
@@ -235,6 +294,7 @@ QJsonObject parseBinary(const QByteArray &packet, const QString &checksum) {
     for (int i = 0; i < 26; ++i) d[names2[i]] = f32(26 + i * 4);
     const int statusValue = u16(130);
     d["status"] = statusValue;
+    addNavigationMode(d, statusValue);
     d["age_s"] = f32(132);
     d["ns"] = u16(136);
     d["ns2"] = u16(138);
@@ -242,8 +302,6 @@ QJsonObject parseBinary(const QByteArray &packet, const QString &checksum) {
     d["hdop"] = f32(142);
     d["warning"] = u16(146);
     d["sensor_used"] = u16(148);
-    d["ins_mode"] = statusValue & 15;
-    d["gnss_mode"] = (statusValue >> 4) & 15;
     static const char *const names4[] = {"gyro_x", "gyro_y", "gyro_z", "acc_x", "acc_y", "acc_z"};
     for (int i = 0; i < 6; ++i) d[names4[i]] = f32(150 + i * 4);
     if (size >= 214) {

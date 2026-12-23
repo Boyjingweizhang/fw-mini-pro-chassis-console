@@ -21,6 +21,12 @@ SYNC = b"\xaa\xcc\x48\x43"
 START = re.compile(rb"\$|\xaa\xcc\x48\x43")
 END = re.compile(rb"\*([0-9A-Fa-f]{2})")
 TYPES = ("GGA", "GSA", "GSV", "RMC", "INSPVATZCB", "INSPVAXA")
+INS_MODES = {0:"初始化", 1:"卫导/纯GNSS", 2:"组合导航", 3:"纯惯导"}
+GNSS_MODES = {0:"不定位不定向", 1:"单点定位定向", 2:"伪距差分", 3:"组合推算",
+              4:"RTK固定解", 5:"RTK浮点解", 6:"单点定位不定向", 7:"伪距差分不定向",
+              8:"RTK固定解不定向", 9:"RTK浮点解不定向"}
+GGA_QUALITY = {0:"无定位", 1:"单点定位", 2:"差分定位", 3:"PPS定位",
+               4:"RTK固定解", 5:"RTK浮点解", 6:"推算", 7:"手动定位", 8:"模拟定位"}
 
 
 def num(s):
@@ -42,8 +48,13 @@ def coordinate(s, hemi, pos, neg):
 
 def navigation(d):
     status = d["status"]
-    d["ins_mode"] = None if status is None else status & 15
-    d["gnss_mode"] = None if status is None else (status >> 4) & 15
+    ins_mode = None if status is None else status & 15
+    gnss_mode = None if status is None else (status >> 4) & 15
+    d["ins_mode"] = ins_mode
+    d["gnss_mode"] = gnss_mode
+    d["ins_mode_text"] = None if ins_mode is None else INS_MODES.get(ins_mode, f"未知({ins_mode})")
+    d["gnss_mode_text"] = None if gnss_mode is None else GNSS_MODES.get(gnss_mode, f"未知({gnss_mode})")
+    d["has_nav"] = status is not None and status != 0 and ins_mode in (1, 2, 3)
     return d
 
 
@@ -62,12 +73,17 @@ def ascii_data(body):
 
     d = dict(type=kind, header=header)
     if kind == "GGA":
+        quality = integer(5)
         d.update(utc=a[0], lat=coordinate(a[1], a[2], "N", "S"),
-                 lon=coordinate(a[3], a[4], "E", "W"), quality=integer(5),
+                 lon=coordinate(a[3], a[4], "E", "W"), quality=quality,
+                 quality_text=None if quality is None else GGA_QUALITY.get(quality, f"未知({quality})"),
                  satellites=integer(6), hdop=num(a[7]), altitude_m=num(a[8]),
                  geoid_m=num(a[10]), age_s=num(a[12]), station=a[13])
     elif kind == "RMC":
-        d.update(utc=a[0], status=a[1], lat=coordinate(a[2], a[3], "N", "S"),
+        status = a[1]
+        d.update(utc=a[0], status=status,
+                 status_text="有效" if status == "A" else "无效" if status == "V" else None,
+                 lat=coordinate(a[2], a[3], "N", "S"),
                  lon=coordinate(a[4], a[5], "E", "W"), speed_knots=num(a[6]),
                  course_deg=num(a[7]), date_ddmmyy=a[8], variation_deg=num(a[9]),
                  variation_dir=a[10], mode=a[11], nav_status=a[12])

@@ -107,7 +107,7 @@ ip -details -statistics link show can1
 ```
 
 - 底盘通道：过滤扩展帧反馈 ID（D1/D2/D6～DA/DC/DD/E1/E2/E3/E4/EA），校验 BCC、DLC 和 150 ms 时效，输出 body、steer、四轮、前后轴、io、battery、battery_flags、drive_motor_current、steer_motor_current 和 fault。电池 E1/E2 为只读 BMS 反馈（约 10 Hz）；坏 BCC 会移除对应样本并计入 invalid。
-- SV200 通道：内核过滤标准帧 `0x123`（默认 500 kbit/s），按 500 ms gap 重组字节流，解析 NMEA ASCII（XOR 校验，GGA/RMC/GSA/GSV/INSPVAXA）和二进制 INSPVATZCB（CRC32 校验）。输出 rmc、gga、gsa、gsv、inspvaxa 和 ins（含六轴、GNSS/INS 状态、有效性与 age_ms），由 `sv200.state` 主题（默认 10 Hz）和 `sv200.get_status` 命令提供；`system.get_status` 增加 sv200、sv200_valid、sv200_can、sv200_error。任一段超过 2 s 未更新时对应 valid=false。当前不含 SV200 串口、原始帧导出或设备配置。底盘写入仅在显式 `--chassis-tx` 时开放，见下节。
+- SV200 通道：内核过滤标准帧 `0x123`（默认 500 kbit/s），按 500 ms gap 重组字节流，解析 NMEA ASCII（XOR 校验，GGA/RMC/GSA/GSV/INSPVAXA）和二进制 INSPVATZCB（CRC32 校验）。输出 rmc、gga、gsa、gsv、inspvaxa 和 ins（含六轴、GNSS/INS 状态、有效性与 age_ms），并附带 `ins_mode_text`（初始化/卫导/纯GNSS/组合导航/纯惯导）、`gnss_mode_text`（不定位不定向/单点/伪距差分/组合推算/RTK固定解/RTK浮点解等）、`has_nav`，GGA `quality_text` 与 RMC `status_text`；由 `sv200.state` 主题（默认 10 Hz）和 `sv200.get_status` 命令提供。`system.get_status` 增加 sv200、sv200_valid、sv200_can、sv200_error。任一段超过 2 s 未更新时对应 valid=false。PC 总览页同时显示导航模式、定位解、电池电压/SOC/温度/电流、保护与故障状态。当前不含 SV200 串口、原始帧导出或设备配置。底盘写入仅在显式 `--chassis-tx` 时开放，见下节。
 
 独立的 SV200 监测脚本（只接收，不发送 CAN 帧）：
 

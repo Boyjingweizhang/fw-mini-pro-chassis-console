@@ -40,6 +40,7 @@ int main() {
     CHECK(state.value("rmc").toObject().value("type").toString() == "RMC");
     CHECK(state.value("rmc").toObject().value("header").toString() == "GNRMC");
     CHECK(state.value("rmc").toObject().value("status").toString() == "V");
+    CHECK(state.value("rmc").toObject().value("status_text").toString() == "无效");
     CHECK(state.value("rmc").toObject().value("lat").isNull());
     CHECK(state.value("rmc").toObject().value("checksum").toString() == "xor");
     CHECK(state.value("valid").toBool());
@@ -55,6 +56,9 @@ int main() {
     CHECK(ins.value("ns").toInt() == 1);
     CHECK(ins.value("ins_mode").toInt() == 0);
     CHECK(ins.value("gnss_mode").toInt() == 0);
+    CHECK(ins.value("ins_mode_text").toString() == "初始化");
+    CHECK(ins.value("gnss_mode_text").toString() == "不定位不定向");
+    CHECK(ins.value("has_nav").toBool() == false);
     CHECK(ins.value("checksum").toString() == "frame/init0-xor0");
     CHECK(std::abs(ins.value("acc_z").toDouble() - 0.996422) < 1e-5);
     CHECK(ins.value("valid").toBool());
@@ -77,6 +81,27 @@ int main() {
     CHECK(state.value("invalid").toInt() >= 1);
     CHECK(std::abs(state.value("ins").toObject().value("acc_z").toDouble() - 0.996422) < 1e-5);
 
+    // Navigation-mode labels for combined navigation + RTK float, plus GGA quality labels.
+    auto asciiStream = [](const QByteArray &body) {
+        quint8 x = 0;
+        for (char ch : body) x ^= quint8(ch);
+        return "$" + body + "*"
+               + QByteArray::number(x, 16).rightJustified(2, '0') + "\r\n";
+    };
+    Sv200 modes;
+    feedFrames(modes, asciiStream("OPTIINSPVAXA,82,2450,123.0,31.1,114.1,50,0,0,0,0,0,90,12,10,1.5"), 0);
+    feedFrames(modes, asciiStream("GNGGA,123519,4807.038,N,01131.000,E,4,08,0.9,545.4,M,46.9,M,,"), 500);
+    state = modes.state(700);
+    const auto navx = state.value("inspvaxa").toObject();
+    CHECK(navx.value("status").toInt() == 82);
+    CHECK(navx.value("ins_mode").toInt() == 2);
+    CHECK(navx.value("gnss_mode").toInt() == 5);
+    CHECK(navx.value("ins_mode_text").toString() == "组合导航");
+    CHECK(navx.value("gnss_mode_text").toString() == "RTK浮点解");
+    CHECK(navx.value("has_nav").toBool());
+    CHECK(state.value("gga").toObject().value("quality").toInt() == 4);
+    CHECK(state.value("gga").toObject().value("quality_text").toString() == "RTK固定解");
+
     // Gap reset: stale partial ASCII is dropped when the stream resumes after > 500 ms.
     Sv200 gap;
     gap.feed("$GNRMC,00", 0);
@@ -88,6 +113,6 @@ int main() {
         std::fprintf(stderr, "%d check(s) failed\n", failures);
         return 1;
     }
-    std::printf("sv200_tests: fixed ASCII/binary vectors, CRC, expiry and gap reset passed\n");
+    std::printf("sv200_tests: fixed ASCII/binary vectors, mode labels, CRC, expiry and gap reset passed\n");
     return 0;
 }

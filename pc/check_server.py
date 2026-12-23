@@ -146,6 +146,11 @@ def main(addr):
         for key in ("channel","bound","error","rx","invalid","valid","stats"):
             assert key in sv200, key
         assert isinstance(sv200["stats"],dict)
+        if "ins" in sv200:
+            for key in ("ins_mode","gnss_mode","ins_mode_text","gnss_mode_text","has_nav"):
+                assert key in sv200["ins"], key
+        if "gga" in sv200:
+            assert "quality_text" in sv200["gga"]
         first.sendall(request(64,"subscribe",topics=[dict(name="sv200.state",hz=10)]))
         receive(first,2,64)
         sample = receive(first,3)

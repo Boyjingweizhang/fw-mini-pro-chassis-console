@@ -39,16 +39,25 @@ class TestStream(unittest.TestCase):
             self.assertEqual(out[0]["hdop"],0.6)
             self.assertEqual(out[1]["gyro_z"],3.)
             self.assertEqual(out[1]["gnss_mode"],4)
+            self.assertEqual(out[1]["gnss_mode_text"],"RTK固定解")
+            self.assertEqual(out[1]["ins_mode_text"],"组合导航")
+            self.assertTrue(out[1]["has_nav"])
             self.assertEqual(out[1]["ns2"],20)
             self.assertEqual(out[2]["lon"],-121.5)
+            self.assertEqual(out[2]["status_text"],"有效")
             self.assertEqual(out[3]["yaw"],6.)
+            self.assertEqual(out[3]["ins_mode_text"],"组合导航")
+            self.assertEqual(out[3]["gnss_mode_text"],"RTK固定解")
+            self.assertTrue(out[3]["has_nav"])
 
     def test_missing(self):
         a = sentence("GNGGA,102030,3120.0,N,12130.0,E,4,10,1,22,M,2,M,,")
         b = sentence("GNGGA,102031,,,,,0,00,,,,,,,")
         p, out = self.feed(a+b)
+        self.assertEqual(out[0]["quality_text"],"RTK固定解")
         self.assertIsNone(out[1]["lat"])
         self.assertEqual(out[1]["quality"],0)
+        self.assertEqual(out[1]["quality_text"],"无定位")
         self.assertTrue(p.snapshot(5)["GNGGA"]["stale"])
         self.assertFalse(p.feed(0x123,a[:5],10))
         self.assertFalse(p.feed(0x123,a[5:],12))
@@ -68,6 +77,7 @@ class TestStream(unittest.TestCase):
         bad[80] ^= 1
         p, out = self.feed(a[:10]+b"$ABC*01"+bad+binary()[:55]+a)
         self.assertEqual([d["type"] for d in out],["RMC"])
+        self.assertEqual(out[0]["status_text"],"无效")
         self.assertEqual(p.stats["bad_crc"],1)
         self.assertEqual(p.stats["bad_xor"],1)
 

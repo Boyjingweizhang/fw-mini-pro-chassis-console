@@ -106,7 +106,8 @@ def summary_line(parser, raw_frames, raw_delta, elapsed, msgs):
     ins = latest_of(parser, "INSPVATZCB")
     if ins:
         parts.append(
-            f"INS status={ins.get('status')} ns={ins.get('ns')} "
+            f"INS [{ins.get('ins_mode_text') or '未知'}/{ins.get('gnss_mode_text') or '未知'}] "
+            f"status={ins.get('status')} ns={ins.get('ns')} "
             f"lat={fnum(ins.get('lat'), '.7f')} lon={fnum(ins.get('lon'), '.7f')} "
             f"alt={fnum(ins.get('alt_m'), '.3f')} yaw={fnum(ins.get('yaw'), '.2f')} "
             f"acc=({fnum(ins.get('acc_x'), '.3f')},{fnum(ins.get('acc_y'), '.3f')},"
