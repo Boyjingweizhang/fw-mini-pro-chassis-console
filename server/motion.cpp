@@ -185,15 +185,23 @@ double ChassisControl::crabDirection(double vx, double vy) {
 
 bool ChassisControl::preparedFor(const Feedback &f, const CanCommand &cmd) {
     if (!f.stopped || !gearMatches(f, cmd)) return false;
-    if (cmd.family == CanCommand::Body)
-        return cmd.gear == 6 ? alignedStraight(f) : true; // 08 zero vector cannot command wheel direction
+    if (cmd.family == CanCommand::Body) {
+        if (cmd.gear == 8) return true; // 08 zero vector cannot command wheel direction
+        // In 4T4D rotation the controller commands wheel angles itself; only
+        // pure straight motion requires pre-aligned wheels.
+        return cmd.wz != 0.0 || alignedStraight(f);
+    }
     return alignedSteer(f, cmd);
 }
 
 bool ChassisControl::holdingTarget(const Feedback &f, const CanCommand &cmd) {
     if (!gearMatches(f, cmd)) return false;
-    if (cmd.family == CanCommand::Body)
-        return cmd.gear == 6 ? alignedStraight(f) : alignedCrab(f, crabDirection(cmd.vx, cmd.vy));
+    if (cmd.family == CanCommand::Body) {
+        if (cmd.gear == 8) return alignedCrab(f, crabDirection(cmd.vx, cmd.vy));
+        // A nonzero yaw request makes the chassis steer its wheels through the
+        // turn; do not treat the resulting wheel angles as a deviation.
+        return cmd.wz != 0.0 || alignedStraight(f);
+    }
     return alignedSteer(f, cmd);
 }
 
@@ -347,8 +355,9 @@ Json ChassisControl::startAction(const QString &actionId, const QString &name,
     if (f.remote) return fail("REMOTE_OVERRIDE");
     if (f.estop || f.bumper || f.charging) return fail("SAFETY_INHIBITED");
     if (!f.stopped) return fail("NOT_STOPPED");
-    if (cmd.family == CanCommand::Body && cmd.gear == 6) {
-        if (!alignedStraight(f)) return fail("WHEELS_NOT_ALIGNED");
+    if (cmd.family == CanCommand::Body && cmd.gear == 6
+        && cmd.wz == 0.0 && !alignedStraight(f)) {
+        return fail("WHEELS_NOT_ALIGNED");
     }
     this->actionId = actionId;
     actionName = name;

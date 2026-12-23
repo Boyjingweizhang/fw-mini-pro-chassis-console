@@ -385,6 +385,43 @@ static void testSteeringAndCrabPrepare() {
     ctl.clearAction("c1");
 }
 
+static void testCenterRotation() {
+    Fake f;
+    QList<Frame> frames;
+    QElapsedTimer clock;
+    clock.start();
+    ChassisControl ctl([&](qint64) { return f.make(); },
+                       [&](quint32 id, const QByteArray &data) {
+                           frames.append(Frame{id, data});
+                           return true;
+                       }, clock, true, false);
+
+    // Wheels may already be angled for in-place rotation; gear 06 + nonzero
+    // yaw must be accepted and must not stop on wheel-angle change.
+    f.bodyGear = 1;
+    f.fl = 52.12; f.fr = -52.13; f.rl = -52.13; f.rr = 52.11;
+    qint64 now = 1000;
+    CHECK(ctl.startAction("rot", "chassis.velocity",
+                          Json{{"vx_mps", 0}, {"vy_mps", 0}, {"wz_dps", 10}}, 0, now)
+              .value("ok").toBool());
+    ctl.step(now);
+    f.bodyGear = 6;
+    for (; now <= 1800; now += 20) {
+        if (now % 100 == 0) CHECK(ctl.keepaliveAction("rot", now));
+        ctl.step(now);
+    }
+    CHECK(!frames.isEmpty());
+    for (const auto &fr : frames) CHECK(fr.id == BodyCanId && bccOk(fr.data));
+    const DecodedBody atSpeed = decodeBody(frames.last());
+    CHECK(atSpeed.gear == 6);
+    CHECK(std::abs(atSpeed.wz - 10.0) < 0.02);
+    CHECK(ctl.requestStopAction("rot", "stopped", now).value("ok").toBool());
+    for (; now <= 5000 && ctl.doneReason("rot").isEmpty(); now += 20) ctl.step(now);
+    CHECK(ctl.doneReason("rot") == "stopped");
+    CHECK(std::abs(decodeBody(frames.last()).wz) < 0.0001);
+    ctl.clearAction("rot");
+}
+
 static void testJobs() {
     Fake f;
     QList<Frame> frames;
@@ -465,6 +502,7 @@ int main() {
     testValidationAndSafety();
     testVelocitySafetyAndLease();
     testSteeringAndCrabPrepare();
+    testCenterRotation();
     testJobs();
     if (failures) {
         std::fprintf(stderr, "%d check(s) failed\n", failures);

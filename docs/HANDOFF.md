@@ -131,7 +131,7 @@ valid 仅表示近期收到合法车体及 I/O 反馈或 SV200 报文，不能�
 | `chassis.steering` | D2D0 虚拟轮：`gear`、`speed_mps`、`angle_deg`；必须经持续/定时动作 START 下发 |
 | `chassis.raw_can` | 仅在启用 `--allow-raw-can` 且空闲、停稳、反馈新鲜、无安全触发时发送单帧，ID 仅限 `18C4D1D0/18C4D2D0/18C4D7D0`，数据必须是 16 位十六进制（8 字节原样） |
 
-- 动作：`chassis.velocity` / `chassis.steering` 支持 PC 界面的持续或定时模式；START 返回 `refresh_ms=100`，PC 每 100 ms 续期，300 ms 未续期或断链自动进入停车。同一时刻只允许一个底盘动作或一次性作业，重复 START 返回 BUSY。支持单步 UPDATE（不得改变档位/轮向/家族）。
+- 动作：`chassis.velocity` / `chassis.steering` 支持 PC 界面的持续或定时模式；START 返回 `refresh_ms=100`，PC 每 100 ms 续期，300 ms 未续期或断链自动进入停车。同一时刻只允许一个底盘动作或一次性作业，重复 START 返回 BUSY。支持单步 UPDATE（不得改变档位/轮向/家族）。`chassis.velocity` 的 4T4D 纯直行（`wz_dps=0`）仍要求四轮预对齐 0°；带 `wz_dps≠0` 的绕中心旋转由底盘控制器调整轮角，运行中不把轮角变化判为偏离。
 - 安全联锁：发送和保持期间每个周期检查车体、I/O、四轮、前后轴反馈新鲜；反馈缺失/过期、档位或轮角偏离、实体遥控接管、急停、防撞条或充电状态触发时，立即按策略停止输出；遥控接管时**不争发**任何帧。请求工况必须停稳；D1D0 06 档需四轮 0°±2°，D1D0 08 档和 D2D0 先在零速阶段切档/对轮并确认（08 非零向量后 3 s 内确认轮向）。
 - 发送周期 20 ms（最小间隔 10 ms，单调时钟调度，不追发），每个控制帧独立 4 bit 滚动计数与 BCC；状态经 `chassis.control` 主题（默认 10 Hz）和 `chassis.get_control` 输出。
 - 已知边界：默认 500 ms 平滑起停，尚未接入定时动作的预转/停稳分离、完整动作序列表、STOP 保持授权/RELEASE 等待确认的完整 V0.4 语义以及 S 型路线编排；实车运动控制尚未经过上车验证，禁止直接用于实车场地测试。模拟/固定向量回归见 `ctest` 的 `chassis_tests`。
