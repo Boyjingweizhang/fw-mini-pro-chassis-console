@@ -51,6 +51,7 @@
 
 | 日期 | 提交 | 阶段/编号 | 结果摘要 | 验证证据 | 状态 | 剩余问题/下一步 |
 |---|---|---|---|---|---|---|
+| 2026-12-23 | `5285bf6`（验证） | V0.4 / P-003 | 实车再次执行绕中心逆时针旋转并采用 SV200 yaw 闭环停止，目标 90°；`wz=+10 °/s`，达阈值发送 STOP | 运行约 10.5 s；SV200 yaw 从约 -101.03° 变为 169.85°（累计 -89.11°，约 89.1°）；CAN TX 601 帧、errors=0、最大间隔 21 ms；`motion.finished reason=stopped`，停车后速度 0、档位回 01；systemd 仍只读 | 已完成（约 89°） | 如需精确 90° 可把闭环停止阈值从 88° 调到约 89°；可继续做台架重复性验收 |
 | 2026-12-23 | `5285bf6` | V0.4 / P-003 | 修正 4T4D 原地旋转控制：`wz_dps≠0` 时不要求轮角保持 0°；实车发送 `wz=+10 °/s` 约 3 s 并 STOP | `ctest` 2/2 通过（含原地旋转固定向量）；无实体遥控接管、无安全触发；CAN TX 219 帧、errors=0、最大间隔 21 ms；`motion.finished reason=stopped`，前后速度 0、档位回 01；SV200 yaw 变化约 -19.4° | 待台架/待标定 | 标定角速度与 SV200 yaw 方向/比例；精确 30° 需按 yaw 反馈闭环或调整时长 |
 | 2026-12-22 | `bdddc10` | V0.3 / AUX-3 | 服务端解析 E1/E2/E3/E4/EA：`battery`、`battery_flags`、`drive_motor_current`、`steer_motor_current`、`fault`；坏 BCC 移除样本并计入 invalid | `ctest` 2/2 通过；`pc/check_server.py` PASS；systemd 重启后实车查询电压约 26.37 V、SOC 85%、温度 19 ℃、无故障；`can0`/`can1` TX=0 | 已完成 | PC 总览页显示电池/故障；补 E8/E9 等其余反馈帧（按需） |
 | 2026-12-22 | `2522ade` | AUX-2 | PC 默认订阅提升：`chassis.state` 20 Hz、`chassis.control` 10 Hz、`sv200.state` 10 Hz、`demo.state` 20 Hz、`system.status` 5 Hz；订阅日志列出实际生效频率 | `test_console.py -v` 真实服务/替身、`test_dashboard.py -v`、`check_server.py` 均通过；实车测得服务端上限约 18.6/9.8/9.6/5.0 Hz | 已完成 | PC 拉取后重连确认日志与界面刷新 |
