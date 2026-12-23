@@ -2,6 +2,8 @@
 
 从仓库根目录执行命令。先读本页和 [当前协议](PROTOCOL.md)，再看 [架构](ARCHITECTURE.md) 与 [验收清单](DEVELOPMENT.md)。本次交付的是 Qt 框架和配套 PC 调试台。Windows 已运行 Python 模拟测试，工控机尚未编译，版本号 0.2.0 仅标记框架接口，V0.1～V0.3 仍须逐项验收。
 
+开发或修改导航功能前，先读并遵照[自主导航第一阶段](DEVELOPMENT.md#自主导航第一阶段)。直线跟踪优先，行驶中允许有限航向偏差，段末停稳后联合检查位置和航向。实验阈值待标定，开发与验收进度见[进度看板](PROGRESS.md)。
+
 ## 1. 首次启动
 
 目标 RK3588，Ubuntu 22.04.5 aarch64，GCC 11.4，CMake 3.22，Qt 5.15.3。只链接 Core、Network，不需要 X11、SQLite、Qt SerialBus 或 Qt 6。CMake 可选择 Qt 6 或 Qt 5。先用无硬件模式。

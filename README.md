@@ -73,4 +73,5 @@ py -3.11 -m venv .venv
 - [系统架构设计](docs/ARCHITECTURE.md)
 - [通信协议设计](docs/PROTOCOL.md)
 - [开发计划与验收记录](docs/DEVELOPMENT.md)
+- [自主导航第一阶段 · 直线跟踪、航向约束与到点验收](docs/DEVELOPMENT.md#自主导航第一阶段)
 - [开发进度追踪](docs/PROGRESS.md)
