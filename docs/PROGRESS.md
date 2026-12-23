@@ -1,8 +1,8 @@
 # 开发进度追踪
 
-最后更新：2026-12-22  
+最后更新：2026-12-23  
 当前分支：`main`  
-当前远端同步提交：`bdddc10`  
+当前远端同步提交：`5285bf6`  
 当前环境：RK3588 Ubuntu 22.04.5 / Qt 5.15.3 / 底盘 `can0` 500 kbit/s / SV200 `can1` 500 kbit/s
 
 本文档用于持续记录每次开发、联调、台架和验收进度。`docs/DEVELOPMENT.md` 保留阶段计划与较完整的验收记录，本文件作为日常进度看板：先看状态总览，再按日期追加变更记录。每次提交代码时同步更新本文件。
@@ -51,6 +51,7 @@
 
 | 日期 | 提交 | 阶段/编号 | 结果摘要 | 验证证据 | 状态 | 剩余问题/下一步 |
 |---|---|---|---|---|---|---|
+| 2026-12-23 | `5285bf6` | V0.4 / P-003 | 修正 4T4D 原地旋转控制：`wz_dps≠0` 时不要求轮角保持 0°；实车发送 `wz=+10 °/s` 约 3 s 并 STOP | `ctest` 2/2 通过（含原地旋转固定向量）；无实体遥控接管、无安全触发；CAN TX 219 帧、errors=0、最大间隔 21 ms；`motion.finished reason=stopped`，前后速度 0、档位回 01；SV200 yaw 变化约 -19.4° | 待台架/待标定 | 标定角速度与 SV200 yaw 方向/比例；精确 30° 需按 yaw 反馈闭环或调整时长 |
 | 2026-12-22 | `bdddc10` | V0.3 / AUX-3 | 服务端解析 E1/E2/E3/E4/EA：`battery`、`battery_flags`、`drive_motor_current`、`steer_motor_current`、`fault`；坏 BCC 移除样本并计入 invalid | `ctest` 2/2 通过；`pc/check_server.py` PASS；systemd 重启后实车查询电压约 26.37 V、SOC 85%、温度 19 ℃、无故障；`can0`/`can1` TX=0 | 已完成 | PC 总览页显示电池/故障；补 E8/E9 等其余反馈帧（按需） |
 | 2026-12-22 | `2522ade` | AUX-2 | PC 默认订阅提升：`chassis.state` 20 Hz、`chassis.control` 10 Hz、`sv200.state` 10 Hz、`demo.state` 20 Hz、`system.status` 5 Hz；订阅日志列出实际生效频率 | `test_console.py -v` 真实服务/替身、`test_dashboard.py -v`、`check_server.py` 均通过；实车测得服务端上限约 18.6/9.8/9.6/5.0 Hz | 已完成 | PC 拉取后重连确认日志与界面刷新 |
 | 2026-12-22 | `797761a` | PC 界面 | 合并远端 PC 适配：新增 `pc/dashboard.py` 分离底盘与 SV200 遥测面板，调整 `pc/console.py` 屏幕适配 | `QT_QPA_PLATFORM=offscreen python3 pc/test_dashboard.py -v` 通过 | 已完成 | 继续在总览页扩展电池等新状态 |
