@@ -71,6 +71,7 @@ py -3.11 -m venv .venv
 ## 车载控制服务开发文档
 
 - [系统架构设计](docs/ARCHITECTURE.md)
+- [新功能开发原则 · 独立算法库、测试与实车验证](docs/ARCHITECTURE.md#新功能开发原则)
 - [通信协议设计](docs/PROTOCOL.md)
 - [开发计划与验收记录](docs/DEVELOPMENT.md)
 - [自主导航第一阶段 · 直线跟踪、航向约束与到点验收](docs/DEVELOPMENT.md#自主导航第一阶段)
